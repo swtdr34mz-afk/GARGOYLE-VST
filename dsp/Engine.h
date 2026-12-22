@@ -44,10 +44,10 @@ struct Svf {                                            /* two channels, topolog
 class Engine
 {
 public:
-    static constexpr int NV = 8, B = 32, MAXT = 6, MAXU = 4, NG = 5;
+    static constexpr int NV = 8, B = 32, MAXT = 12, MAXU = 4, NG = 5;
     struct Transport { bool playing = false; double ppq = 0; double bpm = 0; };   /* bpm 0: the TEMPO knob */
 
-    explicit Engine(const ChipTables &t) : tab(t) { for (int i = 0; i < NP; ++i) want[i] = cur[i] = INFO[i].def; }
+    explicit Engine(const ChipTables &t, uint32_t seed = 0) : tab(t) { rng.s ^= seed; for (int i = 0; i < NP; ++i) want[i] = cur[i] = INFO[i].def; }
 
     /* ------------------------------------------------ what the dungeon sees (written after each block, read loosely) */
     struct View {
@@ -148,12 +148,13 @@ private:
         float env = 0, vel = .7f, pitch = 0, hpG = 0;
         float layer[2] = {-1, -1}, amp = 0, g = 0, k = 1, rune[2] = {0, 0}, bits = -1, dr = 0;
         Osc o[2][MAXT][MAXU];
+        float pL = -1, pR = -1;                /* WANDER's place left to right */
         Svf f1, f2, hp;
         Wander wf, wp, wr;
         bool fresh = true;
     };
-    struct Ghost { float ph = 0, inc = 0, t = 1, dur = 1, amp = 0, pan = 0; };
-    struct Hit { float e = 0, d = 0, ph = 0, f = 0, f0 = 0, s = 0; };
+    struct Ghost { float ph = 0, inc = 0, t = 1, dur = 1, amp = 0, pan = 0; int chip = 0; };   /* (it keeps the chip it was born with) */
+    struct Hit { float e = 0, d = 0, ph = 0, f = 0, f0 = 0, s = 0; int chip = 0; };
 
     const ChipTables &tab;
     float sr = 48000, isr = 1 / 48000.0f, want[NP], cur[NP], eff[NP] = {};
@@ -352,7 +353,7 @@ private:
     void chipFade(int a, int b, float dt)
     {
         if (chip[0] < 0) { chip[0] = a; chip[1] = b; }
-        if (a != chip[0] || b != chip[1]) { chipG -= dt / .012f; if (chipG <= 0) { chipG = 0; chip[0] = a; chip[1] = b; } }
+        if (a != chip[0] || b != chip[1]) { chipG -= dt / .012f; if (chipG <= -2) { chipG = 0;   /* (silent for 24 ms: the layers' own ramps are down too) */ chip[0] = a; chip[1] = b; } }
         else chipG = std::min(1.0f, chipG + dt / .02f);
     }
 
@@ -426,11 +427,12 @@ private:
         const float am = v.env * v.env * (3 - 2 * v.env) * vt * polyG * .62f;
         if (v.fresh) { v.g = g1; v.k = k1; v.hpG = hg; v.dr = dr1; v.amp = am; v.fresh = false; v.amp = 0; }
         const float g0 = v.g, k0 = v.k, a0 = v.amp, d0 = v.dr; v.hpG += (hg - v.hpG) * (1 - std::exp(-dt / .06f));
-        const float pan = v.wp.step(dt) * wa * .35f * spread, pL = 1 - std::max(0.0f, pan), pR = 1 + std::min(0.0f, pan);
+        const float pan = v.wp.step(dt) * wa * .35f * spread, L1 = 1 - std::max(0.0f, pan), R1 = 1 + std::min(0.0f, pan), L0 = v.pL < 0 ? L1 : v.pL, R0 = v.pL < 0 ? R1 : v.pR; v.pL = L1; v.pR = R1;
         const float h3 = 1 / (1 + 1.4f * v.hpG + v.hpG * v.hpG);
         for (int i = 0; i < n; ++i) {
             const float u = ((float)i + 1) * in, gg = g0 + (g1 - g0) * u, kk = k0 + (k1 - k0) * u, a = a0 + (am - a0) * u, d = d0 + (dr1 - d0) * u;
             const float ga = gg * 2.4f, ha = 1 / (1 + 1.85f * ga + ga * ga), hb = 1 / (1 + kk * gg + gg * gg);
+            const float pL = L0 + (L1 - L0) * u, pR = R0 + (R1 - R0) * u;
             for (int c = 0; c < 2; ++c) {
                 float x = v.f1.lp(c, buf[c][i], ga, 1.85f, ha);
                 x = v.f2.lp(c, x, gg, kk, hb);
@@ -469,14 +471,14 @@ private:
         const float hum = .82f + .18f * rng.uni();
         if (*p.thump && go(p.thump)) { float f = 440 * std::exp2(((float)root - 69) / 12); while (f > p.thF * 1.42f) f *= .5f; while (f < p.thF * .71f) f *= 2; th.f0 = f; th.f = 1; th.e = 1; th.d = hum; th.s = p.thD; ++view.thump; }
         if (*p.tick && go(p.tick)) { tk.e = 1; tk.d = hum * (.6f + .4f * rng.uni()); tk.s = p.tkD * (.8f + .4f * rng.uni()); tk.f0 = p.tkHz * (.85f + .3f * rng.uni()); ++view.tick; }
-        if (*p.tone && go(p.tone)) { static const float N[3] = {1, 1.5f, 2}; float f = 440 * std::exp2(((float)root - 69) / 12) * p.toR * N[(int)(rng.uni() * 2.99f)]; while (f > 1500) f *= .5f; while (f < 260) f *= 2; to.f0 = f; to.e = 1; to.d = hum; to.s = p.toD; ++view.tone; }
+        if (*p.tone && go(p.tone)) { static const float N[3] = {1, 1.5f, 2}; float f = 440 * std::exp2(((float)root - 69) / 12) * p.toR * N[(int)(rng.uni() * 2.99f)]; while (f > 1500) f *= .5f; while (f < 260) f *= 2; to.f0 = f; if (toA < 1e-3f) to.chip = std::max(0, chip[0]); to.e = 1; to.d = hum; to.s = p.toD; ++view.tone; }
     }
     void groove(int s, int n, float d[2][B], float *send, float *duck)
     {
         const Pat &p = pat(s);
         const float lv = cur[GLEVEL] * cur[GLEVEL] * 1.1f, pd = cur[PUMP];
         const float gF = std::tan(PI2 / 2 * std::max(60.0f, p.tkF) * isr), kF = .5f + p.tkQ, hF = 1 / (1 + kF * gF + gF * gF);
-        const float *tn = tab.at(chip[0] < 0 ? 0 : chip[0], 1, 0, 7);
+        const float *tn = tab.at(to.chip, 1, 0, 7);
         for (int i = 0; i < n; ++i) {
             float x = 0, y = 0, z = 0;
             if (th.e > 1e-4f) { th.e *= 1 - isr / std::max(.02f, th.s) * 2.2f; th.f *= 1 - isr / .018f; th.ph += th.f0 * (1 + 2.4f * th.f) * isr; th.ph -= std::floor(th.ph);
@@ -522,11 +524,11 @@ private:
         const float hfK = 1 - std::exp(-PI2 * 4200 * isr), hfA = 1 - std::exp(-isr / .002f), hfR = 1 - std::exp(-isr / .15f), dcR = 1 - PI2 * 6 * isr, rel = 1 - std::exp(-isr / .14f);
         const int df0[4] = {(int)df[0][0].size(), (int)df[0][1].size(), (int)df[0][2].size(), (int)df[0][3].size()}, df1[4] = {(int)df[1][0].size(), (int)df[1][1].size(), (int)df[1][2].size(), (int)df[1][3].size()};
         float pk = 0, hiS = 0, loS = 0;
-        const float *tg = tab.at(chip[0] < 0 ? 0 : chip[0], 1, 0, 6);
+        const float *tg[NG]; for (int i = 0; i < NG; ++i) tg[i] = tab.at(gh[i].chip, 1, 0, 6);
         for (int i = 0; i < n; ++i) {
             const float u = ((float)i + 1) * in, V = g0v + (vol - g0v) * u, EW = g0e + (ew - g0e) * u, HW = g0h + (hw - g0h) * u, FB = (g0f + (fb - g0f) * u) * (1 - fzS) + .9995f * fzS, FO = g0g + (fog - g0g) * u;
             float gL = 0, gR = 0;
-            for (auto &g : gh) if (g.t < 1) { g.t += isr / g.dur; g.ph += g.inc; g.ph -= (float)(int)g.ph; const float s = std::sin(PI2 / 2 * std::min(1.0f, g.t)), x = read(tg, ChipTables::size(6), g.ph) * g.amp * s * s; gL += x * (1 - g.pan); gR += x * (1 + g.pan); }
+            for (int q = 0; q < NG; ++q) if (auto &g = gh[q]; g.t < 1) { g.t += isr / g.dur; g.ph += g.inc; g.ph -= (float)(int)g.ph; const float s = std::sin(PI2 / 2 * std::min(1.0f, g.t)), x = read(tg[q], ChipTables::size(6), g.ph) * g.amp * s * s; gL += x * (1 - g.pan); gR += x * (1 + g.pan); }
             float d[2] = {dry[0][i], dry[1][i]};
             const float dm = std::max(std::fabs(d[0]), std::fabs(d[1])); dryE += (dm - dryE) * kE;
             const float open = 1 - fzS;
@@ -592,6 +594,7 @@ private:
         if (a < .01f || ghWait > 0 || !sounding()) return;
         ghWait = (2.6f - 2.0f * a) * (.6f + .8f * rng.uni());
         int cand[NV], k = 0; for (auto &v : vs) if (v.gate) cand[k++] = v.note;
+        if (!k) return;                                                      /* (only tails left: nobody to call) */
         for (auto &g : gh) if (g.t >= 1) {
             float m = (float)cand[std::min(k - 1, (int)(rng.uni() * (float)k))];
             if (k == 1 && rng.uni() < .35f) m += 7;                          /* a single note: its fifth as well */
@@ -599,7 +602,7 @@ private:
             if (rng.uni() < .5f) m += 12;
             while (m > 86) m -= 12;
             const float f = 440 * std::exp2((m - 69 + (cur[TUNE] - .5f) * 2) / 12 + rng.bi() * .002f);
-            g.inc = f * isr; g.ph = 0; g.t = 0; g.dur = 3.0f + 5.0f * rng.uni(); g.pan = rng.bi() * .8f; g.amp = a * .13f * std::sqrt(400.0f / std::max(300.0f, f));
+            g.inc = f * isr; g.chip = std::max(0, chip[0]); g.ph = 0; g.t = 0; g.dur = 3.0f + 5.0f * rng.uni(); g.pan = rng.bi() * .8f; g.amp = a * .13f * std::sqrt(400.0f / std::max(300.0f, f));
             break;
         }
     }

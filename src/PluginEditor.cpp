@@ -28,11 +28,12 @@ dg::Tex art(const char *name)
 }
 
 /* --------------------------------------------------------------------------------------------------------- the hands --- */
+Hand::~Hand() { if (held) swtd::gestureEnd(panel.proc.param(param)); }   /* (gone in the middle of a drag) */
 void Hand::mouseEnter(const juce::MouseEvent &) { if (param >= 0) panel.st.hot = param; panel.st.hotButton = id; }
 void Hand::mouseExit(const juce::MouseEvent &) { if (held) return; if (panel.st.hot == param) panel.st.hot = -1; if (panel.st.hotButton == id) panel.st.hotButton = -1; }
 void Hand::mouseDown(const juce::MouseEvent &e)
 {
-    menu = e.mods.isPopupMenu(); if (panel.st.splash > 0) { panel.mouseDown(e); menu = true; return; }
+    menu = e.mods.isPopupMenu(); if (panel.st.splash > 0) { panel.mouseDown(e); menu = true; panel.woke = juce::Time::getMillisecondCounter(); return; }
     if (menu) { if (param >= 0) swtd::MidiLearn::showMenuFor(*this, panel.proc.param(param)); return; }
     if (kind == PRESS) { panel.press(id, &e); return; }
     if (kind == TOGGLE) { panel.proc.setValue(param, panel.proc.value(param) > .5f ? 0.0f : 1.0f); return; }
@@ -65,13 +66,13 @@ void Hand::mouseUp(const juce::MouseEvent &e)
     if (held) { held = false; swtd::gestureEnd(panel.proc.param(param)); if (!getLocalBounds().contains(e.getPosition())) mouseExit(e); }
     menu = false;
 }
-void Hand::mouseDoubleClick(const juce::MouseEvent &e) { if (!e.mods.isPopupMenu() && (kind == KNOB || kind == SLIDE)) panel.proc.setValue(param, gg::INFO[param].def); }
+void Hand::mouseDoubleClick(const juce::MouseEvent &e) { if (juce::Time::getMillisecondCounter() - panel.woke > 700 && !e.mods.isPopupMenu() && (kind == KNOB || kind == SLIDE)) panel.proc.setValue(param, gg::INFO[param].def); }
 void Hand::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &w)
 {
     if (param < 0 || kind == TOGGLE) return;
     const int s = swtd::wheelSteps(this, w); if (!s) return;
     if (gg::INFO[param].steps) { panel.stepList(param, s); return; }
-    auto *q = panel.proc.param(param); swtd::gestureTouch(this, q); q->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, q->getValue() + (float)s * (e.mods.isShiftDown() ? .004f : .02f)));
+    auto *q = panel.proc.param(param); swtd::gestureTouch(&panel, q); q->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, q->getValue() + (float)s * (e.mods.isShiftDown() ? .004f : .02f)));
 }
 
 /* --------------------------------------------------------------------------------------------------------- the panel --- */
@@ -97,7 +98,7 @@ void GgPanel::build()
     add(D::bar(0), Hand::PRESS, -1, 30, "PRESET"); add(D::bar(1), Hand::PICK, gg::CHIP_A, -1, "CHIP A"); add(D::bar(2), Hand::SLIDE, gg::QUEST, -1, "QUEST"); add(D::bar(3), Hand::PICK, gg::CHIP_B, -1, "CHIP B");
     if (st.view == dg::ROOMV) {
         add(D::roomPicture(), Hand::PRESS, -1, 102, "ROOM"); add(D::arrow(-1), Hand::PRESS, -1, 100, "WALK"); add(D::arrow(1), Hand::PRESS, -1, 101, "WALK");
-        for (int k = 0; k < 4; ++k) { const int p = dg::ROOMS[st.room].first + k; add(D::roomKnob(k), Hand::KNOB, p, -1, gg::INFO[p].name); }
+        for (int k = 0; k < 4; ++k) { const int p = dg::ROOMS[st.walkTo >= 0 ? st.walkTo : st.room].first + k; add(D::roomKnob(k), Hand::KNOB, p, -1, gg::INFO[p].name); }
     } else for (int i = 0; i < 8; ++i) {
         if (st.view == dg::MAIN) { add(D::picture(i), Hand::PRESS, -1, 60 + i, dg::ROOMS[i].place); for (int k = 0; k < 4; ++k) { const int p = dg::ROOMS[i].first + k; add(D::knobArea(i, k), Hand::KNOB, p, -1, gg::INFO[p].name); } }
         else if (st.view == dg::MODUL && i < 4) for (int k = 0; k < 4; ++k) { const int p = gg::OMEN + 4 * i + k; add(D::knobArea(i, k), Hand::KNOB, p, -1, juce::String("OMEN ") + gg::INFO[p].name); }
@@ -116,7 +117,12 @@ void GgPanel::show(int view, int room)
     juce::Component::SafePointer<GgPanel> self(this);     /* (the pressed hand itself goes: after its click) */
     juce::MessageManager::callAsync([self] { if (self != nullptr) self->build(); });
 }
-void GgPanel::walk(int to) { if (st.walkTo < 0 && to != st.room) { st.walkTo = to; st.walk = 0; } }
+void GgPanel::walk(int to)
+{
+    if (st.walkTo >= 0 || to == st.room) return;
+    st.walkTo = to; st.walk = 0;                          /* (the knobs are the next room's from the first step on, as drawn) */
+    juce::Component::SafePointer<GgPanel> self(this); juce::MessageManager::callAsync([self] { if (self != nullptr) self->build(); });
+}
 void GgPanel::press(int id, const juce::MouseEvent *e)
 {
     if (id >= 0 && id < 4) { if (id != st.view) show(id, st.room); }
@@ -177,7 +183,7 @@ void GgPanel::tick(double dt)
     st.actNote *= std::exp(-d * 3.2f); st.actThump *= std::exp(-d * 6); st.actTick *= std::exp(-d * 9);
     refresh();
     if (st.splash > 0) { st.splash -= d / 3.8f; if (st.splash <= 0) { st.splash = 0; dun.touch(); } }
-    if (st.walkTo >= 0) { st.walk += d / 1.6f; if (st.walk >= 1) { st.room = st.walkTo; proc.uiRoom = st.room; st.walkTo = -1; st.walk = -1; build(); } }
+    if (st.walkTo >= 0) { st.walk += d / 1.6f; if (st.walk >= 1) { st.room = st.walkTo; proc.uiRoom = st.room; st.walkTo = -1; st.walk = -1; } }
     else if (st.walk < 0) st.walk = std::min(0.0f, st.walk + d * 2.6f);
     if (isShowing()) { const auto m = getMouseXYRelative().toFloat(); const float mx = juce::jlimit(-1.0f, 1.0f, m.x / (float)juce::jmax(1, getWidth()) * 2 - 1), my = juce::jlimit(-1.0f, 1.0f, m.y / (float)juce::jmax(1, getHeight()) * 2 - 1); st.mx += (mx - st.mx) * std::min(1.0f, d * 5); st.my += (my - st.my) * std::min(1.0f, d * 5); }
     dun.frame(st);
@@ -235,11 +241,16 @@ GgEditor::GgEditor(GgProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
         addAndMakeVisible(*card); card->setBounds(getLocalBounds());
     }
 }
+GgPanel::~GgPanel()
+{   /* wheel gestures still waiting for their end: the host gets it now */
+    stopTimer(); hands.clear();
+    for (int p = 0; p < gg::NP; ++p) { auto *q = proc.param(p); bool wait = false; { const juce::SpinLock::ScopedLockType sl(swtd::gesture_detail::lock()); auto &m = swtd::gesture_detail::open(); auto i = m.find(q); if (i != m.end() && i->second.gen) { i->second.gen = 0; wait = true; } } if (wait) swtd::gestureEnd(q); }
+}
 GgEditor::~GgEditor() { winsize::remember((double)proc.uiScale.load()); }
 void GgEditor::resized()
 {
     panel.setBounds(getLocalBounds());
-    help.kofiSide(1).place(1202.0f / D::W, 781.0f / D::H, 22.0f / D::W);
+    help.kofiSide(1).place(1202.0f / D::W, 774.0f / D::H, 22.0f / D::W);
     if (card) card->setBounds(getLocalBounds());
     if (ready) proc.uiScale.store((float)getWidth() / (float)D::W);
 }

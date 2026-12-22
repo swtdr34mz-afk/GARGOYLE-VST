@@ -81,7 +81,8 @@ public:
     static R knobArea(int i, int k) { const R c = cell(i); return {c.x + 11 + k * 57, c.y + 186, 56, 90}; }
     static R roomPicture() { return {169, 210, 968, 398}; }
     static R roomKnob(int k) { return {180 + k * 240, 616, 226, 122}; }
-    static R nav(int i) { return {16, 227 + i * 42 + (i > 2 ? (i - 2) / 2 : 0), 118, 30}; }
+    static R nav(int i) { static const int Y[6] = {221, 268, 315, 359, 400, 442}, H[6] = {41, 39, 36, 35, 35, 31}; return {16, Y[i], 118, H[i]}; }   /* the painted frames */
+    static int navMid(int i) { static const int M[6] = {244, 285, 328, 371, 413, 455}; return M[i]; }
     static R master() { return {18, 512, 116, 172}; }
     static R wrath() { return {1164, 218, 106, 214}; }
     static R dice() { return {1166, 441, 98, 38}; }
@@ -218,12 +219,15 @@ private:
             float z; bool side = meet(z); float zs = z + c, sh = 1; bool nxt = false;
             m.ref[o] = ~0u; m.rs[o] = 0;
             if (zs >= 1) { if (!nx) { m.idx[o] = ~0u; m.shade[o] = 0; m.fog[o] = 255; continue; } q = nx; nxt = true; dx = ((float)x + .5f - cx) / (nx->hw * k); dy = dyp / ((dyp < 0 ? nx->ht : nx->hb) * k); side = meet(z); const float zn = std::max(nx->zl, nx->zr); zs = std::max(zn, z + c - 1 + zn); sh = far; if (zs >= 1) { m.idx[o] = ~0u; m.shade[o] = 0; m.fog[o] = 255; continue; } }
+            auto rim = [&](float Y) { return Y > 0 ? q->hb / ((float)q->bg.h - 2 - q->vy) : q->ht / (q->vy - 2); };   /* where the painted floor and ceiling end */
             auto src = [&](float X, float Y, float zz) {
-                const float zn = X < 0 ? q->zl : q->zr; float zq = zz; if (zq < zn) zq = std::min(.97f, 2 * zn - zq + q->gap);
+                const bool lev = std::fabs(Y) > .9995f; const float zn = lev ? rim(Y) : X < 0 ? q->zl : q->zr; float zq = zz; if (zq < zn) zq = std::min(.97f, 2 * zn - zq + (lev ? 0 : q->gap));   /* (floor and ceiling go on without a joint) */
+               
                 int u = (int)(q->vx + X / zq * q->hw), v = (int)(q->vy + Y / zq * (Y < 0 ? q->ht : q->hb)); const int W0 = q->bg.w, H0 = q->bg.h; if (u < 0) u = -u; if (v < 0) v = -v; if (u >= W0) u = 2 * W0 - 2 - u; if (v >= H0) v = 2 * H0 - 2 - v; return (u32)(std::clamp(v, 0, H0 - 1) * W0 + std::clamp(u, 0, W0 - 1)); };
-            const float X = sx + dx * z, Y = sy + dy * z, zn = X < 0 ? q->zl : q->zr;
+            const float X = sx + dx * z, Y = sy + dy * z, zn = !side ? rim(Y) : X < 0 ? q->zl : q->zr;
             m.idx[o] = src(X, Y, zs) | (nxt ? 0x80000000u : 0);
-            if (zs < zn) sh *= .30f + .70f * zs / zn;
+            if (zs < zn) { const float q2 = zs / zn; sh *= .06f + (side ? .80f : .94f) * q2 * q2 * q2; }   /* (behind the painter's shoulder: into the dark) */
+            if (side) sh *= .16f + .84f * std::min(1.0f, std::fabs(zs / zn - 1) / .07f);   /* a deep joint where the painting ends */
             if (zs > .80f) sh *= 1 - (zs - .80f) * 3.2f;
             m.fog[o] = (u8)(std::clamp((zs - .35f) * 1.2f, 0.0f, 1.0f) * 255);
             m.shade[o] = (u8)(std::clamp(sh, 0.0f, 1.0f) * 255);
@@ -403,15 +407,16 @@ private:
         for (int i = 0; i < 4; ++i) scope[i][scopeW] = s.omen[i];
         scopeW = (scopeW + 1) % 225;
         for (int i = 0; i < 4; ++i) {
-            const R r = picture(4 + i); const float pw = s.val[gg::OMEN + 4 * i + 2]; const float *c = OMEN_RGB[i]; int ly = -1;
+            const R r = picture(4 + i); const float pw = s.val[gg::OMEN + 4 * i + 2]; const float *c = OMEN_RGB[i]; int ly = -1, lastY = 0;
             for (int x = 0; x < r.w; ++x) {
                 if (x % 28 == 0) for (int y = 2; y < r.h; y += 4) px[(size_t)((r.y + y) * W + r.x + x)] = 0xff1e1e2a;
                 if (x % 4 == 0) px[(size_t)((r.y + r.h / 2) * W + r.x + x)] = 0xff2c2c3c;
-                const int y = r.h / 2 - (int)(scope[i][(scopeW + x) % 225] * (float)(r.h / 2 - 10)); const int a = ly < 0 ? y : std::min(ly, y), b = ly < 0 ? y : std::max(ly, y); ly = y;
-                const float e = (.35f + .65f * pw) * (.35f + .65f * (float)x / (float)r.w);
+                const int y = r.h / 2 - (int)(scope[i][(scopeW + x + 13) % 225] * (float)(r.h / 2 - 10)); const int a = ly < 0 ? y : std::min(ly, y), b = ly < 0 ? y : std::max(ly, y); ly = y;
+                if (x > r.w - 14) { ly = lastY; continue; }
+                lastY = y; const float e = (.35f + .65f * pw) * (.35f + .65f * (float)x / (float)r.w);
                 for (int q = a; q <= b + 1; ++q) if (q >= 0 && q < r.h) px[(size_t)((r.y + q) * W + r.x + x)] = 0xff000000u | (u32)cl((int)(190 * c[0] * e)) << 16 | (u32)cl((int)(190 * c[1] * e)) << 8 | (u32)cl((int)(190 * c[2] * e));
             }
-            glow(px.data() + r.y * W + r.x, W, r.w, r.h, (float)r.w - 3, (float)ly, 10, c[0] * .6f, c[1] * .6f, c[2] * .6f);
+            glow(px.data() + r.y * W + r.x, W, r.w, r.h, (float)r.w - 14, (float)ly, 10, c[0] * .6f, c[1] * .6f, c[2] * .6f);
         }
     }
 
@@ -499,10 +504,12 @@ private:
         if (large) { const int y = r.y + 62, kx = r.x + 74, kd = kindOf(p); blocks(kx, y, 52, v, bip(p), st > 0, colourOf(kd), hot, 3); cap(true, kx, y, v, kd); text(nm, kx + 68, y - 4, 1, hot ? 0xffffe2a0 : 0xffe2e0ea); text(tx, kx + 68, y + 20, 1, hot ? 0xffffffff : 0xffffb45a); return; }
         const int y = r.y + 46; text(nm, x, r.y + 13, 3, hot ? 0xffffe2a0 : 0xffe2e0ea, 1); cap(false, x, y, v, kindOf(p)); text(tx, x, r.y + 88, textW(tx, 3) <= r.w - 1 ? 3 : 0, hot ? 0xffffffff : 0xffffb45a, 1);
     }
-    void frameButton(R r, const std::string &t, bool on, bool hot, int font = 1)
-    {   /* the panel's own frame, glowing when on */
-        for (int y = r.y - 1; y < r.y + r.h + 3; ++y) for (int x = r.x; x < r.x + r.w; ++x) { u32 &p = panel[(size_t)(y * W + x)]; const int l = (int)((p >> 16 & 255) + (p >> 8 & 255) + (p & 255)) / 3; if (on) p = l > 34 ? 0xff000000u | (u32)cl(l * 2 + 40) << 16 | (u32)cl(l + 10) << 8 | (u32)(l / 6) : 0xff000000u | (u32)(24 + l / 2) << 16 | (u32)(12 + l / 3) << 8 | 8u; else if (hot) add(p, 14, 13, 18); }
-        text(t, r.x + r.w / 2, r.y + r.h / 2 + 7, font, on ? 0xffffb82e : hot ? 0xffffffff : 0xffdcdae6, 1);
+    void frameButton(R r, const std::string &t, bool on, bool hot, int font = 1, int mid = 0, bool edge = false)
+    {   /* the panel's own frame, glowing when on, its light brightest in the middle */
+        if (!mid) mid = r.y + r.h / 2;
+        for (int y = r.y - 1; y < r.y + r.h + 3; ++y) for (int x = r.x; x < r.x + r.w; ++x) { u32 &p = panel[(size_t)(y * W + x)]; const int l = (int)((p >> 16 & 255) + (p >> 8 & 255) + (p & 255)) / 3; if (on) p = l > 34 ? 0xff000000u | (u32)cl(l * 2 + 40) << 16 | (u32)cl(l + 10) << 8 | (u32)(l / 6) : [&] { const float dx = std::fabs((float)(x - r.x - r.w / 2)) / (float)r.w * 2, dy = std::fabs((float)(y - mid)) / (float)r.h * 2; const int g = (int)(62 * std::max(0.0f, 1 - dx * dx * .75f - dy * dy * .6f)); return 0xff000000u | (u32)(16 + l / 2 + g) << 16 | (u32)(8 + l / 3 + g * 2 / 5) << 8 | (u32)(6 + g / 10); }(); else if (hot) add(p, 14, 13, 18); }
+        if (edge) for (int y = r.y - 1; y < r.y + r.h + 3; ++y) for (int x = r.x; x < r.x + r.w; ++x) { const int d = std::min({y - r.y + 1, r.y + r.h + 2 - y, x - r.x, r.x + r.w - 1 - x}); if (d < 2) panel[(size_t)(y * W + x)] = d ? 0xff8a4c12u : 0xff2a1606u; }
+        text(t, r.x + r.w / 2, mid + 7, font, on ? 0xffffb82e : hot ? 0xffffffff : 0xffdcdae6, 1);
     }
     void drawPanel(const State &s)
     {
@@ -510,14 +517,14 @@ private:
         /* left: the views, two switches, the master */
         static const char *const N[6] = {"MAIN", "ROOMS", "MODULATION", "SNAPSHOTS", "HOLD", "FREEZE"};
         const bool on[6] = {s.view == MAIN, s.view == ROOMV, s.view == MODUL, s.view == SNAPS, s.val[gg::HOLD] > .5f, s.val[gg::FREEZE] > .5f};
-        for (int i = 0; i < 6; ++i) frameButton(nav(i), N[i], on[i], s.hotButton == i);
+        for (int i = 0; i < 6; ++i) frameButton(nav(i), N[i], on[i], s.hotButton == i, 1, navMid(i));
         { const bool h = s.hot == gg::VOLUME; const int x = 75, y = 594; text("MASTER", x, 537, 1, 0xffe2e0ea, 1); blocks(x, y, 52, s.val[gg::VOLUME], false, false, colourOf(12), h, 3); cap(true, x, y, s.val[gg::VOLUME], 12); text(gg::text(gg::VOLUME, s.val[gg::VOLUME]), x, 671, 1, h ? 0xffffffff : 0xffffb45a, 1); }
         for (int y = 0; y < tag.h; ++y) for (int x = 0; x < tag.w; ++x) { const u32 c = tag.at(x, y); const int a = (int)(c >> 24); if (!a) continue; u32 &p = panel[(size_t)((743 - tag.h / 2 + y) * W + 75 - tag.w / 2 + x)]; const int v = 176 * a / 255; p = 0xff000000u | (u32)std::max(v, (int)(p >> 16 & 255)) << 16 | (u32)std::max(v, (int)(p >> 8 & 255)) << 8 | (u32)std::max(v * 26 / 25, (int)(p & 255)); }
         /* right */
         { const bool h = s.hot == gg::WRATH; text("WRATH", 1217, 243, 1, h ? 0xffffe2a0 : 0xffe2e0ea, 1); text(gg::text(gg::WRATH, s.val[gg::WRATH]), 1217, 402, 1, s.val[gg::WRATH] > .5f ? 0xffff6a3a : h ? 0xffffffff : 0xffffb45a, 1);
             for (int i = 0; i < 90; ++i) for (int j = 0; j < 5; ++j) panel[(size_t)((414 + j) * W + 1172 + i)] = i <= (int)(s.val[gg::WRATH] * 90) && s.val[gg::WRATH] > .003f ? (j == 0 ? 0xffffa050 : 0xffe05a1c) : 0xff24222a; }
         text("RANDOMIZE", dice().x + dice().w / 2, dice().y + 26, 1, s.hotButton == 20 ? 0xffffffff : 0xffffe2a0, 1);
-        frameButton({mode().x + 3, mode().y + 3, mode().w - 8, 30}, gg::text(gg::MODE, s.val[gg::MODE]), true, s.hotButton == 21);
+        frameButton({mode().x + 3, mode().y + 3, mode().w - 8, 30}, gg::text(gg::MODE, s.val[gg::MODE]), true, s.hotButton == 21, 1, 0, true);
         auto line = [&](const char *n, int p, R r) { const bool h = s.hot == p; text(n, r.x + 5, r.y + 23, 0, h ? 0xffffe2a0 : 0xffb4b2c4); text(gg::text(p, s.val[p]), r.x + r.w - 6, r.y + 24, 3, h ? 0xffffffff : 0xffffb45a, 2); };
         line("TEMPO", gg::TEMPO, tempo()); line("SPLIT", gg::SPLIT, split());
         /* the bar: preset, the two chips, QUEST between them */
@@ -536,7 +543,7 @@ private:
             else { t = "SNAPSHOT " + std::to_string(i + 1); }
             if (w.empty()) fit(t, x, c.y + 28, 190, 0xffe8e6f0); else { const int a = textW(t, 1), b = textW(w, 0), x0 = x - (a + 8 + b) / 2; text(t, x0, c.y + 28, 1, 0xffe8e6f0); text(w, x0 + a + 8, c.y + 27, 0, 0xffff9a30); }
             if (first >= 0) for (int k = 0; k < 4; ++k) knob(first + k, knobArea(i, k), s, false);
-            else if (s.view == MODUL) { const int o = gg::OMEN + 4 * (i - 4); const bool z = s.val[o + 2] < .005f; text(gg::text(o + 1, s.val[o + 1]), x, c.y + 212, 1, 0xffffb45a, 1); text("EVERY " + gg::text(o, s.val[o]), x, c.y + 236, 1, 0xffd8d6e2, 1); text(z ? "ASLEEP: TURN POWER UP" : "AWAKE", x, c.y + 260, 3, z ? 0xff8c8aa2 : 0xffff9a30, 1); }
+            else if (s.view == MODUL) { const int o = gg::OMEN + 4 * (i - 4); const bool z = s.val[o + 2] < .005f; text(gg::text(o + 1, s.val[o + 1]), x, c.y + 212, 1, 0xffffb45a, 1); const std::string rt = gg::text(o, s.val[o]); text(rt.find("HZ") == std::string::npos ? "EVERY " + rt : rt, x, c.y + 236, 1, 0xffd8d6e2, 1); text(z ? "ASLEEP: TURN POWER UP" : "AWAKE", x, c.y + 260, 3, z ? 0xff8c8aa2 : 0xffff9a30, 1); }
             else { text(s.snapHas[i] ? s.snapName[i] : "EMPTY", x, c.y + 208, 1, s.snapHas[i] ? (s.snapNow == i ? 0xffffc040 : 0xffe2e0ea) : 0xff7c7a90, 1); for (int b = 0; b < 2; ++b) { const R q = snapButton(i, b); const bool h = s.hotButton == 40 + i * 2 + b, en = b == 1 || s.snapHas[i]; for (int y = 0; y < q.h; ++y) for (int xx = 0; xx < q.w; ++xx) { const bool e = y < 2 || xx < 2, d = y >= q.h - 2 || xx >= q.w - 2; panel[(size_t)((q.y + y) * W + q.x + xx)] = e ? 0xff76748au : d ? 0xff1c1b22u : h && en ? 0xff413f4cu : 0xff2a2932u; } text(b ? "SAVE" : "LOAD", q.x + q.w / 2, q.y + 22, 1, en ? 0xffe8e6f0 : 0xff5c5a6a, 1); } }
         }
     }

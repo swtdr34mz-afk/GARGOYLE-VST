@@ -16,6 +16,7 @@ class Hand : public juce::Component
 public:
     enum Kind { KNOB, SLIDE, PICK, TOGGLE, PRESS };
     Hand(GgPanel &pn, dg::Dungeon::R r, Kind k, int param, int id, juce::String label) : panel(pn), at(r), kind(k), param(param), id(id) { setName(label); setTitle(label); setMouseCursor(k == KNOB ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::PointingHandCursor); }
+    ~Hand() override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
     void mouseUp(const juce::MouseEvent &) override;
@@ -32,7 +33,8 @@ class GgPanel : public juce::Component, private juce::Timer
 {
 public:
     explicit GgPanel(GgProcessor &);
-    ~GgPanel() override { stopTimer(); }
+    ~GgPanel() override;
+    juce::uint32 woke = 0;                                  /* when a click sent the title away */
     void paint(juce::Graphics &) override;
     void resized() override { place(); }
     void mouseDown(const juce::MouseEvent &) override { if (st.splash > 0) st.splash = std::min(st.splash, .36f); }

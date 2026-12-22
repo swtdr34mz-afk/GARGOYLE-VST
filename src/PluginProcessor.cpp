@@ -50,7 +50,7 @@ const std::pair<const char *, Set> FACTORY[4] = {
         {gg::DEPTHS, .30f}, {gg::PORTAL, gg::ch(2, 9)}, {gg::WEIGHT, .34f}, {gg::WIDTH, .85f}, {gg::ECHO, .28f}, {gg::HAUNT, .55f}, {gg::FOG, .85f}, {gg::HALL, .60f}, {gg::DECAY, .68f}, {gg::GHOSTS, .55f}, {gg::MOON, .42f}, {gg::WANDER, .55f},
         {gg::OMEN, gg::ch(1, 20)}, {gg::OMEN + 1, 0}, {gg::OMEN + 2, .55f}, {gg::OMEN + 3, gg::ch(1, 12)}, {gg::OMEN + 4, gg::ch(2, 20)}, {gg::OMEN + 5, gg::ch(7, 10)}, {gg::OMEN + 6, .35f}, {gg::OMEN + 7, 0}}},
     /* one key: Atari poly growl on a 1-bit floor, a heartbeat that pulls everything down */
-    {"SIGNATURE BASS", {{gg::MODE, 0}, {gg::CHIP_A, gg::ch(5, 16)}, {gg::CHIP_B, gg::ch(10, 16)}, {gg::QUEST, .45f}, {gg::RUNE, .34f}, {gg::MIRROR, .45f}, {gg::HORDE, .38f}, {gg::BITS, .35f}, {gg::STYLE, gg::ch(1, 11)}, {gg::DENSITY, .45f}, {gg::PUMP, .62f}, {gg::GLEVEL, .62f},
+    {"SIGNATURE BASS", {{gg::MODE, 0}, {gg::CHIP_A, gg::ch(5, 16)}, {gg::CHIP_B, gg::ch(10, 16)}, {gg::QUEST, .45f}, {gg::RUNE, .34f}, {gg::MIRROR, .45f}, {gg::HORDE, .38f}, {gg::BITS, .35f}, {gg::DENSITY, .45f}, {gg::PUMP, .62f}, {gg::GLEVEL, .62f},
         {gg::TORCH, .56f}, {gg::FLAME, .34f}, {gg::AWAKEN, .28f}, {gg::SLUMBER, .45f}, {gg::DEPTHS, .52f}, {gg::PORTAL, gg::ch(4, 9)}, {gg::WEIGHT, .58f}, {gg::WIDTH, .55f}, {gg::ECHO, .22f}, {gg::HALL, .28f}, {gg::GHOSTS, .12f}, {gg::CREEP, .42f},
         {gg::OMEN, gg::ch(12, 20)}, {gg::OMEN + 1, gg::ch(2, 10)}, {gg::OMEN + 2, .42f}, {gg::OMEN + 3, 0}}}};
 } // namespace
@@ -95,6 +95,7 @@ void GgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
         while (at < end) { const int m = R ? end - at : juce::jmin(512, end - at); eng->render(L + at, R ? R + at : mono, m, tr); if (!R) for (int i = 0; i < m; ++i) L[at + i] = .5f * (L[at + i] + mono[i]); tr.ppq += beat * m; at += m; }
     };
     for (const auto meta : midi) {
+        if (meta.numBytes > 3) continue;                  /* (SysEx: not ours, and a copy would ask for memory) */
         const auto m = meta.getMessage();
         if (midiLearn.handle(m, *this, false)) continue;
         to(juce::jlimit(0, N, meta.samplePosition));

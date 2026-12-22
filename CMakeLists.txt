@@ -89,7 +89,7 @@ target_link_libraries(Gargoyle
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
-        juce::juce_recommended_lto_flags
+        $<$<NOT:$<PLATFORM_ID:Linux>>:juce::juce_recommended_lto_flags>   # (GCC 11's linker crashes on it)
         juce::juce_recommended_warning_flags)
 
 # the engine's inner loops: fused and reordered sums are fine, broken numbers must stay visible (they are caught)

@@ -56,7 +56,7 @@ int main(int argc, char **argv)
     auto t0 = std::chrono::steady_clock::now();
     auto tab = std::make_unique<ChipTables>();
     std::printf("the chips: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-    auto fresh = [&] { auto e = std::make_unique<Engine>(*tab); e->prepare(SR); return e; };
+    uint32_t seed = 0; auto fresh = [&] { auto e = std::make_unique<Engine>(*tab, seed); e->prepare(SR); return e; };
     auto P_ = [](int p) { return -p - 1; };
     {   auto e = fresh(); auto x = run(*e, 2, {}); ok(meas(x).peak == 0, "just opened: silence"); }
     /* every chip: as loud as the others, in tune, nothing beside its harmonics */
@@ -75,13 +75,15 @@ int main(int argc, char **argv)
     ok(b4 - b1 < 2.5f && b8 - b1 < 4.0f, "the lows: one note " + std::to_string(b1) + ", a chord " + std::to_string(b4) + ", eight low keys " + std::to_string(b8) + " dB");
     /* clicks: every knob jumps while a smooth sound plays; the second difference stays small */
     {   std::string w; float most = 0;
-        for (int p = 0; p < NP; ++p) {
+        for (uint32_t s0 : {0u, 0x1234567u, 0x7654321u, 0x0F0F0F0Fu}) for (int p = 0; p < NP; ++p) {   /* (four times: other places of every slow wave) */
             if (p == VOLUME) continue;
+            seed = s0;
             auto e = fresh(); e->set(CREEP, 0); e->set(TORCH, p == TORCH ? .0f : .35f); e->set(WANDER, 0); e->set(BITS, 0); e->set(AWAKEN, .2f); e->set(FOG, .5f); if (p >= OMEN) { e->set(OMEN + ((p - OMEN) & ~3) + 2, .6f); } e->reset();
             const float d = INFO[p].def; auto x = run(*e, 5, {{0, 48, .7f}, {2, P_(p), 1}, {2.8, P_(p), 0}, {3.6, P_(p), d}}, 90);
             const M a = meas(x, 1.2, 1.95); float s = 0; for (double t : {1.98, 2.78, 3.58}) s = std::max(s, meas(x, t, t + .06).jump);
             const float rel = s / std::max({a.jump, meas(x, 2.2, 2.7).jump, meas(x, 3.0, 3.5).jump, meas(x, 3.8, 4.4).jump, 1e-4f}); if (rel > most) { most = rel; w = INFO[p].id; }
             if (rel > 2.5f) std::printf("      %s: %.1f x\n", INFO[p].id, rel); }
+        seed = 0;
         ok(most < 3, "a jump on any knob: no click (most " + std::to_string(most) + " x, " + w + ")"); }
     /* wild: random everything, every rate */
     for (float sr : {44100.f, 48000.f, 96000.f, 192000.f}) { SR = sr; Rng r; r.s = 77; auto e = fresh(); std::vector<Ev> v; for (int i = 0; i < 260; ++i) { const double t = i * .1; if (r.uni() < .5f) v.push_back({t, -(int)(r.uni() * (NP - .01f)) - 1, r.uni()}); else v.push_back({t, 12 + (int)(r.uni() * 90), r.uni() < .6f ? .2f + .8f * r.uni() : 0}); } auto x = run(*e, 26, v, 60 + 100 * r.uni(), r.uni() < .5f); const M m = meas(x); ok(m.fin && m.peak <= .7081f && std::fabs(m.dc) < .004f, "wild at " + std::to_string((int)sr) + ": finite, peak " + std::to_string(db(m.peak)) + " dB, highs " + std::to_string((int)(m.hi * 100)) + " %"); }

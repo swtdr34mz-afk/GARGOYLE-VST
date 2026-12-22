@@ -29,6 +29,10 @@ for k,n in enumerate(names):
     inbox=np.zeros_like(fg); inbox[bx[1]:bx[1]+bx[3],bx[0]:bx[0]+bx[2]]=1
     fg=np.where((door>0)&(inbox>0),(lum>46).astype(np.uint8),fg)*inbox
     fg=cv2.morphologyEx(fg,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8))
+    if n=='skel':                                                        # the doorstep cut through a thigh and the shield
+        cv2.ellipse(fg,(233,195),(20,27),0,0,360,1,-1); t2=np.zeros_like(fg); cv2.line(t2,(204,212),(217,240),1,13); fg|=(t2>0)&(lum>105)
+        fg=cv2.morphologyEx(fg,cv2.MORPH_CLOSE,np.ones((3,3),np.uint8))
+    if n=='gold': fg[:,:86+43]=0; fg[:,86+142:]=0                        # the chest alone, not the piles behind it
     nc,lab,stt,_=cv2.connectedComponentsWithStats(fg)
     if nc>1:
         mx=stt[1:,4].max(); 
@@ -42,6 +46,7 @@ for k,n in enumerate(names):
     if n=='behold': dm[78:t+4,118:232]=1
     if n in('dragon','water'): dm[t:b-4,l-4:l+4]=1
     todo=dm>0; bad=dm>0
+    if n=='skel': bad[176:300,:126]=True                                 # no barrel or chest into the gaps
     for d in [v for k_ in (60,80,46,100,34,120,140,24,160,16,180,70,90,52,40,110,28,130) for v in(k_,-k_)]:
         src=np.roll(im,d,1); sb=np.roll(bad,d,1).copy(); 
         if d>0: sb[:,:d]=True
@@ -106,5 +111,5 @@ def font(name,src,size):
     a=np.array(im)[:,:x]; cv2.imwrite(OUT+name+'.png',a)
     return W
 with open(ROOT+'/src/Fonts.inc','w') as fo:
-    for n,z in(('small',15),('mid',20),('big',40),('name',18)):
+    for n,z in(('small',16),('mid',20),('big',40),('name',18)):
         w=font('font_'+n,ROOT+'/fonts/jersey-10-latin-400-normal.woff2',z); fo.write('static const short kF_%s[95][2] = {%s};\n'%(n,', '.join('{%d, %d}'%q for q in w)))

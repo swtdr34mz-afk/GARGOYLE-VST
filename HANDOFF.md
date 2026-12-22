@@ -9,5 +9,5 @@
 - No section zoom (one picture of pixels), no MPE (the player's list).
 
 ## Open
-- The knobs: five designs in `tools/knobs.py`, one to be chosen; then into make_art.py / Dungeon.h (`cap`, `ring`).
-- Then: the independent check, icon, homepage card and manual, release.
+- The knobs (`tools/knobs.py`): a stone ring with its marker, the room's figure upright in the middle.
+- Independent check done, its findings fixed. Draft PR on hold: to be listened to (Windows test build). Then homepage card, manual, release.
