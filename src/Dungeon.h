@@ -8,6 +8,7 @@
  * The monsters are puppets: parts of the picture turn about their joints. */
 #pragma once
 #include "../dsp/Params.h"
+#include "Fire.h"
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -38,12 +39,15 @@ struct Art {                                   /* one room at one size */
     std::vector<Flame> fl;
     std::vector<u8> L[3];                      /* torch left, torch right, the monster's light; 128 = 1 */
     std::vector<u32> work;
+    std::vector<u8> part;                      /* which limb a pixel of the monster belongs to */
+    std::vector<u8> keep[2];                   /* the light where the fires burn */
 };
 
 struct State {                                 /* what a frame is drawn from */
     double t = 0;
     float val[gg::NP] = {};
     float level = 0, low = 0, high = 0, ghost = 0, arp = 0, duck = 0, gate = 0, omen[4] = {};
+    float poke = 0;                            /* a click on the monster */
     float actNote = 0, actThump = 0, actTick = 0;  /* 1 at the event, falling */
     float spec[20] = {};
     float mx = 0, my = 0;                      /* the mouse, -1 .. 1 */
@@ -69,7 +73,7 @@ public:
     {
         main = get("main"); splash = get("splash"); knobS = get("knob"); knobB = get("knob_big"); embS = get("emblem"); embB = get("emblem_big"); orb = get("orbbig"); tag = get("tag");
         f[0] = get("font_small"); f[1] = get("font_mid"); f[2] = get("font_big"); f[3] = get("font_name");
-        for (int i = 0; i < NROOM; ++i) { Tex b = get(GEO[i].name), m = get((std::string("m_") + GEO[i].name).c_str()); build(full[i], b, m, i, 1.0f); build(small[i], b, m, i, .66f); }
+        for (int i = 0; i < NROOM; ++i) { Tex b = get(GEO[i].name), m = get((std::string("m_") + GEO[i].name).c_str()); build(full[i], b, m, i, 1.0f); build(small[i], b, m, i, .66f); cut(full[i], i); cut(small[i], i); }
         panel.resize((size_t)(W * H)); lit.resize((size_t)(W * 216));
         for (int y = 0; y < 216; ++y) for (int x = 0; x < W; ++x) { const float a = std::hypot((float)(x - 58), (float)(y - 92)), b = std::hypot((float)(x - 1220), (float)(y - 92)); lit[(size_t)(y * W + x)] = {(u8)(110 * std::exp(-a / 95)), (u8)(110 * std::exp(-b / 95))}; }
         dirty = true;
@@ -185,24 +189,34 @@ private:
         }
     }
 
-    /* ---- the flames and the lava move inside the picture itself */
+    /* ---- the fires: where the bowls are (middle, lowest row, width in the painting's pixels) */
+    struct Bowl { float x, y, w; };
+    static const Bowl *bowls(int room)
+    {
+        static const Bowl B[NROOM][2] = {{{25, 136, 32}, {326, 136, 32}}, {{0, 0, 0}, {0, 0, 0}}, {{45, 181, 18}, {311, 181, 18}}, {{27, 136, 30}, {334, 140, 23}},
+                                         {{28, 146, 22}, {322, 146, 22}}, {{0, 0, 0}, {0, 0, 0}}, {{28, 142, 32}, {327, 142, 30}}, {{39, 146, 22}, {334, 143, 24}}};
+        return B[room];
+    }
+    Fire fires[NROOM][2], gate[2], hallway[4];
     void burn(Art &a, int room, double t)
     {
-        const int w = a.bg.w, h = a.bg.h; const float T = (float)std::fmod(t, 600.0);
-        for (size_t q = 0; q < a.fl.size(); ++q) {
-            const Flame &F = a.fl[q]; if (F.rx <= 0) continue;
-            const int x0 = std::max(0, (int)(F.x - F.rx)), x1 = std::min(w - 1, (int)(F.x + F.rx)), y0 = std::max(0, (int)(F.y - F.ry * 1.15f)), y1 = std::min(h - 1, (int)(F.y + F.ry * (room == DRAGON ? 1.0f : .42f)));
-            for (int y = y0; y <= y1; ++y) {
-                const float u = 1 - (float)(y - y0) / (float)(y1 - y0 + 1), yy = (float)y / a.k;
-                const float sh = room == DRAGON ? 0 : (std::sin(yy * .17f + T * 8.5f + F.x) * 1.7f + std::sin(yy * .09f - T * 13.0f + (float)q) * 2.1f) * u * a.k, st = room == DRAGON ? 0 : (noise(T * 6 + (float)q * 31) - .5f) * .28f * u * F.ry;
-                for (int x = x0; x <= x1; ++x) {
-                    const size_t o = (size_t)(y * w + x);
-                    if (room == DRAGON) {                /* lava runs down inside its own bed */
-                        const u32 p = a.bg.p[o]; if ((int)(p >> 16 & 255) < 150 || (int)(p & 255) > 110) continue;
-                        const int hh = std::max(1, y1 - y0), sy = y0 + ((y - y0 - (int)(T * 11 * a.k)) % hh + hh) % hh; const u32 c = a.bg.at(x, sy); a.work[o] = (int)(c >> 16 & 255) > 140 && (int)(c & 255) < 120 ? c : p; continue;
-                    }
-                    const float ex = ((float)x - F.x) / F.rx, e = 1 - ex * ex; const int sx = std::clamp((int)((float)x + sh * e + .5f), 0, w - 1), sy = std::clamp((int)((float)y + st * e + .5f), 0, h - 1); a.work[o] = a.bg.at(sx, sy);
-                }
+        const int w = a.bg.w, h = a.bg.h;
+        if (room == DRAGON) {                             /* the lava runs down inside its own bed, a pixel row at a time */
+            for (auto &F : a.fl) {
+                const int x0 = std::max(0, (int)(F.x - F.rx)), x1 = std::min(w - 1, (int)(F.x + F.rx)), y0 = std::max(0, (int)(F.y - F.ry * 1.15f)), y1 = std::min(h - 1, (int)(F.y + F.ry)), hh = std::max(1, y1 - y0), run = (int)(std::floor(std::fmod(t, 600.0) * 9) * 1.2 * a.k);
+                for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) { const size_t o = (size_t)(y * w + x); const u32 p = a.bg.p[o]; if ((int)(p >> 16 & 255) < 150 || (int)(p & 255) > 110) continue; const u32 c = a.bg.at(x, y0 + ((y - y0 - run) % hh + hh) % hh); a.work[o] = (int)(c >> 16 & 255) > 140 && (int)(c & 255) < 120 ? c : p; }
+            }
+            return;
+        }
+        for (int q = 0; q < 2; ++q) {
+            const Bowl &B = bowls(room)[q]; if (B.w <= 0) continue;
+            Fire &F = fires[room][q]; if (!F.w) F.init(17, 30, (uint32_t)(room * 2 + q + 1)); F.run(t + q * .37 + room * .11);
+            const float cell = B.w * a.k / (float)F.w; const int x0 = std::max(0, (int)((B.x - B.w * .5f) * a.k)), x1 = std::min(w, (int)std::ceil((B.x + B.w * .5f) * a.k)), yb = std::min(h - 1, (int)(B.y * a.k)), y0 = std::max(0, yb - (int)((float)F.h * cell));
+            auto &K = a.keep[q]; const size_t need = (size_t)((x1 - x0) * (yb - y0 + 1)); const bool first = K.size() != need; if (first) K.resize(need);
+            size_t n = 0; for (int y = y0; y <= yb; ++y) for (int x = x0; x < x1; ++x, ++n) {
+                const size_t o = (size_t)(y * w + x); if (first) K[n] = a.L[q][o];
+                const int i = (int)std::floor(((float)x + .5f - (B.x - B.w * .5f) * a.k) / cell), j = (int)(((float)(yb - y) + .5f) / cell), c = i >= 0 && i < F.w && j < F.h ? F.band(i, j) : 0;
+                if (c) { a.work[o] = Fire::colour(c); a.L[q][o] = (u8)(150 + 14 * c); } else { a.work[o] = a.bg.p[o]; a.L[q][o] = K[n]; }
             }
         }
     }
@@ -238,36 +252,7 @@ private:
         }
     }
 
-    /* ---- a joint: the part within an ellipse turns about its pivot */
-    struct J { float px, py, cx, cy, rx, ry, a; };
-    static void turn(float &u, float &v, const J &j, float ang) { const float dx = (u - j.cx) / j.rx, dy = (v - j.cy) / j.ry, d = dx * dx + dy * dy; if (d >= 1.7f) return; const float w = d < .7f ? 1 : 1.7f - d, a = -ang * w, x = u - j.px, y = v - j.py; u = j.px + x - a * y; v = j.py + y + a * x; }
-
-    void pose(int room, const Art &a, const State &s, std::vector<u32> &out, float omen, int chest)
-    {
-        const int w = a.mon.w, h = a.mon.h; out.resize((size_t)(w * h)); const float k = 1 / a.k, T = (float)std::fmod(s.t, 3600.0) + (float)room * 1.7f, act = s.actNote, lv = s.level, H0 = (float)h * k;
-        const float sw = std::sin(T * 1.3f), s2 = std::sin(T * 1.9f + 1), s3 = std::sin(T * .9f + 2), breath = 1 + .012f * std::sin(T * 1.6f) + .03f * lv + .02f * s.low;
-        const float blink = std::max(0.0f, 1 - std::fabs(std::fmod(T, 5.3f) - 5.0f) * 7);
-        float row1[260]; for (int y = 0; y < h && y < 260; ++y) { const float v = (float)y * k; row1[y] = std::sin(v * .11f + T * 2.3f); }
-        float col[260]; for (int x = 0; x < w && x < 260; ++x) col[x] = std::sin((float)x * k * .085f + T * 2.0f);
-        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
-            float u = ((float)x + .5f) * k, v = ((float)y + .5f) * k;
-            v = H0 - (H0 - v) / breath;
-            switch (room) {
-            case ORC: turn(u, v, {52, 72, 26, 56, 34, 64, 0}, .07f * sw + .42f * act); turn(u, v, {85, 66, 85, 40, 32, 28, 0}, .045f * s2 - .05f * act); turn(u, v, {112, 78, 134, 92, 30, 42, 0}, .05f * s3 - .12f * act); break;
-            case DRAGON: turn(u, v, {52, 62, 20, 34, 36, 34, 0}, .06f * sw + .16f * act + .04f * s.ghost * s2); turn(u, v, {96, 64, 122, 32, 42, 44, 0}, .10f * std::sin(T * 2.1f) * (1 + lv) + .22f * act); turn(u, v, {116, 104, 140, 110, 22, 22, 0}, .13f * s2); break;
-            case SHRINE: { const float d = std::hypot(u - 46, v - 35); if (d < 25) { u += std::sin(v * .28f + T * 3.0f) * 2.6f * (1 - d / 25); v += std::sin(u * .22f - T * 2.2f) * 2.0f * (1 - d / 25); } else if (v > 60) v = ((float)y + .5f) * k; break; }
-            case SKELETON: turn(u, v, {50, 62, 22, 44, 28, 52, 0}, .06f * sw + .75f * s.actThump + .30f * act); turn(u, v, {74, 44, 74, 24, 22, 21, 0}, .07f * s2 + .16f * s.actTick); turn(u, v, {94, 70, 116, 82, 26, 32, 0}, .06f * s3 - .22f * s.actThump); break;
-            case SLIME: { const float e = std::clamp(1.2f - v / H0 * .9f, .15f, 1.0f); u += row1[std::min(y, 259)] * (3.2f + 5 * lv) * e; v += col[std::min(x, 259)] * (2.2f + 4 * lv) * e; break; }
-            case BEHOLDER: { const float dx = u - 72, dy = v - 78, d2 = dx * dx + dy * dy, d = std::sqrt(d2); if (d > 40) { const float w1 = std::min(1.0f, (d - 40) / 22), an = std::atan2(dy, dx); u += std::sin(T * 2.1f + an * 4) * 4.5f * w1; v += std::cos(T * 1.7f + an * 3) * 4.0f * w1; }
-                             else { const float ex = u - 72, ey = v - 74, e = std::hypot(ex, ey); if (e < 21) { const float g = 1 - e / 21; u -= s.mx * 7 * std::min(1.0f, g * 2); v -= s.my * 5 * std::min(1.0f, g * 2); } if (blink > 0 && e < 22) v = 74 + (v - 74) * (1 + blink * 3) - (blink > .5f ? 30 * (blink - .5f) : 0); if (v > 90) v = 90 + (v - 90) / (1 + .25f * act + .2f * lv); } break; }
-            case TREASURE: if (chest < 0) break; { const float open = 4 * act + 2.5f * (s.val[gg::SIGIL] > .01f ? std::fabs(std::sin(s.arp * 9.42f)) : 0) + sw * .8f; if (v < 44) { v += open; if (v > 44) { out[(size_t)(y * w + x)] = 0; continue; } } break; }
-            case OCTOPUS: { const float dx = u - 68, w1 = std::clamp((std::fabs(dx) - 20) / 34, 0.0f, 1.0f); v += col[std::min(x, 259)] * 6.0f * w1 + sw * 2.5f; u += row1[std::min(y, 259)] * 3.5f * (v > 55 ? std::min(1.0f, (v - 55) / 25) : w1); break; }
-            }
-            const int iu = (int)(u * a.k), iv = (int)(v * a.k); u32 p = iu >= 0 && iv >= 0 && iu < w && iv < h ? a.mon.at(iu, iv) : 0;
-            out[(size_t)(y * w + x)] = p;
-        }
-        (void)omen;
-    }
+#include "Monsters.inc"
 
     static u32 dither(int r, int g, int b, int x, int y)
     {   /* five bits a colour with the old ordered pattern: soft light on a small palette */
@@ -344,7 +329,14 @@ private:
         switch (room) {
         case ORC: for (int i = 0; i < 7; ++i) { const float l = std::fmod(T * (.25f + .2f * hash(i)) + hash(i + 40), 1.0f), sd = i & 1 ? 1.0f : -1.0f; dot((float)w * .5f + sd * (float)w * (.30f + .05f * hash(i + 9)) + std::sin(T * 2 + (float)i) * 4, (float)h * (.42f - l * .42f), (int)(230 * (1 - l)), (int)(110 * (1 - l)), 20); } break;
         case DRAGON: for (int i = 0; i < 16; ++i) { const float l = std::fmod(T * (.2f + .25f * hash(i)) + hash(i + 70), 1.0f); dot((float)w * hash(i + 3 + (int)(T * .2f)) + std::sin(T + (float)i) * 6, (float)h * (1 - l), (int)(255 * (1 - l)), (int)(100 * (1 - l)), 10); }
-            { const float e = std::max(s.actNote * .9f, s.ghost * .6f); if (e > .05f) for (int i = 0; i < 26; ++i) { const float l = std::fmod(T * 2.2f + hash(i), 1.0f), y = (hash(i + 20) - .5f) * l * 34; const float gx = X0 + (4 - l * 46) * S, gy = Y0 + (50 + y + l * 10) * S; glow(o, st, w, h, gx, gy, (2.0f + 6 * l) * S + 1, .55f * e * (1 - l), .26f * e * (1 - l), .05f * e); } } break;
+            {   /* spat fire: lumps of flame out of the mouth, bright first, dark and high at the end */
+                const float e = breathOfFire(s), TT = clockOf(s); if (e > .05f) for (int i = 70; i-- > 0;) {
+                    const float l = std::fmod(TT * 1.5f + (float)i / 70.0f + .02f * hash(i), 1.0f), sp = (hash(i + 20) - .5f) * 2; if (l > e * 1.15f) continue;
+                    const float ux = 11 - l * 84, uy = 60 + l * 26 - l * l * 22 + sp * (2 + 17 * l) + std::sin(TT * 9 + (float)i) * 2 * l, r = (2.0f + 7.5f * std::sin(std::min(1.0f, l * 1.15f) * 2.6f)) * (.7f + .5f * hash(i + 77));
+                    const u32 c = Fire::colour(std::clamp(7 - (int)(l * 6.6f + std::fabs(sp) * 1.8f), 1, 7)); const int mx = (int)(X0 + ux * S), my = (int)(Y0 + uy * S), R = std::max(1, (int)(r * S));
+                    for (int y = std::max(0, my - R); y <= std::min(h - 1, my + R); ++y) for (int x = std::max(0, mx - R); x <= std::min(w - 1, mx + R); ++x) if ((x - mx) * (x - mx) + (y - my) * (y - my) <= R * R + 1) o[y * st + x] = c;
+                }
+                if (e > .05f) glow(o, st, w, h, X0 - 16 * S, Y0 + 62 * S, 62 * S, .34f * e, .15f * e, .02f * e); } break;
         case SHRINE: glow(o, st, w, h, X0 + 46 * S, Y0 + 35 * S, (34 + 16 * own) * S, (.14f + .28f * own) * lc[0], (.14f + .28f * own) * lc[1], (.14f + .28f * own) * lc[2]); break;
         case SKELETON: for (int i = 0; i < 5; ++i) { const float l = std::fmod(T * .09f + hash(i + 5), 1.0f); dot((float)w * (hash(i) + .04f * std::sin(T * .7f + (float)i)), (float)h * l, 34, 30, 26); }
             if (s.actThump > .03f) glow(o, st, w, h, X0 + 74 * S, Y0 + 26 * S, 20 * S, .35f * s.actThump, .05f, 0); break;
@@ -362,13 +354,13 @@ private:
     {
         const float T = (float)std::fmod(s.t, 600.0);
         switch (room) {
-        case ORC: return .15f + .5f * s.actNote;
-        case DRAGON: return .45f + .12f * std::sin(T * 2.3f) + .5f * s.level + .8f * s.actNote;
+        case ORC: return .15f + .04f * std::sin(T * 1.75f);
+        case DRAGON: return .45f + .12f * std::sin(T * 2.3f) + 1.1f * breathOfFire(s);
         case SHRINE: return .55f + .22f * std::sin(T * 1.5f) + .7f * s.level;
         case SKELETON: return .10f + .8f * s.actThump;
         case SLIME: return .35f + .15f * std::sin(T * 1.1f) + .5f * s.high;
         case BEHOLDER: return .35f + .15f * std::sin(T * .8f) + .6f * s.level;
-        case TREASURE: return .55f + .10f * std::sin(T * 1.3f) + .5f * s.actNote;
+        case TREASURE: return .55f + .10f * std::sin(T * 1.3f) + .3f * s.level;
         default: return .40f + .18f * std::sin(T * .9f) + .7f * s.low;
         }
     }
@@ -381,7 +373,7 @@ private:
         const float cx = (float)r.w * .5f, cy = (float)r.h * .47f - c[1] * 14;
         look(m, a, nullptr, r.w, r.h, cx, cy, c[2], c[0] + lx * .05f, c[1] * .5f + ly * .03f, 0, 1, room + 100 * slot);
         burn(a, room, s.t);
-        pose(room, a, s, sprite[slot], omen, chest);
+        pose(room, a, s, sprite[slot], chest);
         float own = rgb ? .55f + .75f * std::fabs(omen) * (.3f + s.val[gg::OMEN + 4 * (slot - 8) + 2]) : ownLight(room, s);
         if (chest < 0) own = -.25f;
         const float w = s.val[gg::WRATH];
@@ -396,7 +388,7 @@ private:
         else if (s.walk < 0) { g = fl(1 + s.walk); back += .35f * (1 - g); }
         const float cx = (float)w * .5f, cy = (float)h * .49f + bob, k = .74f;
         look(bigMap, a, n, w, h, cx, cy, k, s.mx * .13f, s.my * .07f + .03f, c, far, s.room);
-        burn(a, s.room, s.t); pose(s.room, a, s, bigSprite, 0, 0);
+        burn(a, s.room, s.t); pose(s.room, a, s, bigSprite, 0);
         render(bigBuf.data(), w, bigMap, a, n, s.room, s, &bigSprite, nullptr, ownLight(s.room, s), back, g, cx, cy, k, c);
         for (int y = 0; y < h; ++y) { u32 *o = px.data() + (p.y + y * 2) * W + p.x; const u32 *q = &bigBuf[(size_t)(y * w)]; for (int x = 0; x < w; ++x) o[x * 2] = o[x * 2 + 1] = q[x]; std::memcpy(o + W, o, (size_t)p.w * 4); }
         if (!n) for (int d : {-1, 1}) { const R q = arrow(d); textTo(px.data(), d < 0 ? "<" : ">", q.x + q.w / 2, q.y + 44, 2, s.hotButton == (d < 0 ? 100 : 101) ? 0xffffd27a : 0xff9a9cb8, 1, true); }
@@ -424,17 +416,21 @@ private:
     void header(const State &s)
     {
         const float T = (float)std::fmod(s.t, 3600.0), fa = flick(s.t, 91), fb = flick(s.t, 92); const int A = (int)(256 * (fa - .92f) * 2.4f), B = (int)(256 * (fb - .92f) * 2.4f);
-        const float wg = .030f * std::sin(T * .8f) + .05f * s.actNote + .02f * s.level;
+        const float wq = now(T, 7.0f, 1.6f, 41), wg = .022f * std::sin(T * .8f) + (wq >= 0 ? .11f * std::sin(wq * 12.566f) * hump(wq, .2f, .7f) : 0);
         for (int y = 0; y < 210; ++y) for (int part = 0; part < 2; ++part) for (int x = part ? 940 : 0; x < (part ? W : 340); ++x) {
             int sx = x, sy = y; const float X = part ? (float)(W - 1 - x) : (float)x;
-            { const float ex = (X - 58) / 34, ey = ((float)y - 92) / 44; const float e = 1 - ex * ex - ey * ey; if (e > 0 && y < 133) { const float u = fl((133 - (float)y) / 75); sx += (int)std::lround((std::sin((float)y * .13f + T * 8.7f + (float)part * 2) * 2.2f + std::sin((float)y * .07f - T * 13) * 2.4f) * u * e); sy += (int)std::lround((noise(T * 6 + (float)part * 9) - .4f) * 12 * u * e); } }
             { const float ex = (X - 162) / 56, ey = ((float)y - 72) / 60; const float e = 1 - ex * ex - ey * ey; if (e > 0) { const float an = wg * std::min(1.0f, e * 1.8f), dx = X - 208, dy = (float)y - 92; const float mx = -an * dy, my = an * dx; sx += (int)std::lround(part ? -mx : mx); sy += (int)std::lround(my); } }
             { const float ex = (X - 268) / 30, ey = ((float)y - 78) / 34; const float e = 1 - ex * ex - ey * ey; if (e > 0) sy += (int)std::lround(std::sin(T * 1.1f + (float)part) * 1.4f * std::min(1.0f, e * 2)); }
             sx = std::clamp(sx, 0, W - 1); sy = std::clamp(sy, 0, 209);
             const u32 p = panel[(size_t)(sy * W + sx)]; const Two l = lit[(size_t)(y * W + x)]; const int k = 256 + ((l.a * A + l.b * B) >> 7);
             px[(size_t)(y * W + x)] = 0xff000000u | (u32)cl((int)(p >> 16 & 255) * k >> 8) << 16 | (u32)cl((int)(p >> 8 & 255) * k >> 8) << 8 | (u32)cl((int)(p & 255) * (256 + (k - 256) / 2) >> 8);
         }
-        const float eye = .25f + .10f * std::sin(T * 1.7f) + .8f * s.level + .5f * s.actNote; const float ey = 80 + std::sin(T * 1.1f) * 1.0f;
+        for (int q = 0; q < 2; ++q) {                     /* the two gate torches: two screen pixels to a cell */
+            Fire &F = gate[q]; if (!F.w) F.init(32, 44, (uint32_t)(77 + q)); F.run(s.t + q * .43); const int bx = q ? 1219 : 59, by = 127; const float fk = q ? fb : fa;
+            glow(px.data(), W, W, 210, (float)bx, (float)by - 34, 62, .20f * fk, .09f * fk, .015f);
+            for (int y = 0; y < F.h; ++y) for (int x = 0; x < F.w; ++x) if (const int c = F.band(x, y)) for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) { const int X = bx - F.w + x * 2 + i, Y = by - y * 2 - j; if (Y >= 0) px[(size_t)(Y * W + X)] = Fire::colour(c); }
+        }
+        const float eye = .25f + .10f * std::sin(T * 1.7f) + .5f * s.level; const float ey = 80 + std::sin(T * 1.1f) * 1.0f;
         glow(px.data(), W, W, 210, 263, ey, 9 + 7 * s.level, .7f * eye, .06f * eye, 0); glow(px.data(), W, W, 210, 1005, ey, 9 + 7 * s.level, .7f * eye, .06f * eye, 0);
         for (int i = 0; i < 14; ++i) { const float l = std::fmod(T * (.22f + .2f * hash(i)) + hash(i + 40), 1.0f); const int x = (int)((i & 1 ? 58.0f : 1220.0f) + (hash(i + 7) - .5f) * 40 + std::sin(T * 1.7f + (float)i) * 7), y = (int)(74 - l * 74); if (y >= 0) { add(px[(size_t)(y * W + x)], (int)(240 * (1 - l)), (int)(120 * (1 - l)), 10); add(px[(size_t)(y * W + x + 1)], (int)(120 * (1 - l)), (int)(50 * (1 - l)), 0); } }
     }
@@ -567,8 +563,13 @@ private:
         static const float F[4][4] = {{38, 164, 23, 58}, {601, 164, 23, 58}, {187, 117, 11, 30}, {454, 117, 11, 30}}; const int w = 640, h = 360; const float T = (float)std::fmod(s.t, 600.0);
         if (titleL.empty()) { titleL.resize((size_t)(w * h)); for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { float e = 0; for (auto &q : F) e += std::exp(-std::hypot((float)x - q[0], (float)y - q[1]) / (q[2] * 3.6f)) * q[2] / 23; titleL[(size_t)(y * w + x)] = (u8)std::min(255.0f, e * 105); } titleB.resize((size_t)(w * h)); }
         const float done = 1 - s.splash, z = fl((done - .62f) / .38f), fade = fl(done * 9), f0 = flick(s.t, 91);
-        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { float u = (float)x; for (auto &q : F) { const float d = (float)x - q[0]; if (d > -q[2] && d < q[2] && (float)y > q[1] - q[3] * .7f && (float)y < q[1] + q[3] * .42f) { const float e = 1 - std::fabs(d) / q[2], hh = (q[1] + q[3] * .42f - (float)y) / q[3]; u += (std::sin((float)y * .2f + T * 9 + q[0]) * 2.4f + std::sin((float)y * .11f - T * 14) * 2) * hh * e * q[2] / 23; } }
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { const float u = (float)x;
             const size_t o = (size_t)(y * w + x); const u32 p = splash.p[(size_t)(y * w + std::clamp((int)u, 0, w - 1))]; const float l = (.70f + (float)titleL[o] / 128.0f * f0) * fade * (1 - z * z); titleB[o] = 0xff000000u | (u32)cl((int)((float)(p >> 16 & 255) * l)) << 16 | (u32)cl((int)((float)(p >> 8 & 255) * l)) << 8 | (u32)cl((int)((float)(p & 255) * l)); }
+        static const float G[4][3] = {{39, 181, 40}, {601, 181, 40}, {186, 119, 18}, {454, 119, 18}}; const float dim = fade * (1 - z * z);
+        for (int q = 0; q < 4; ++q) {
+            Fire &B = hallway[q]; if (!B.w) B.init(q < 2 ? 32 : 18, q < 2 ? 46 : 30, (uint32_t)(5 + q)); B.run(s.t + q * .29); const float cell = G[q][2] / (float)B.w; const int x0 = (int)(G[q][0] - G[q][2] / 2), hh = (int)((float)B.h * cell);
+            for (int y = 0; y < hh; ++y) for (int x = 0; x < (int)G[q][2]; ++x) if (const int c = B.band(std::min(B.w - 1, (int)((float)x / cell)), std::min(B.h - 1, (int)((float)y / cell)))) { const u32 p = Fire::colour(c); titleB[(size_t)(((int)G[q][1] - y) * w + x0 + x)] = 0xff000000u | (u32)((float)(p >> 16 & 255) * dim) << 16 | (u32)((float)(p >> 8 & 255) * dim) << 8 | (u32)((float)(p & 255) * dim); }
+        }
         const float e = z * z * (3 - 2 * z), sc = 2 * (1 + (s.still ? 0 : e * e * 5)), bob = std::fabs(std::sin(z * 9)) * 10;
         for (int y = 0; y < H; ++y) { const int v = (int)std::floor(((float)y - 40 - 472 - bob) / sc + 236); u32 *o = &px[(size_t)(y * W)]; if (v < 0 || v >= h) { std::fill(o, o + W, 0xff000000u); continue; } const u32 *q = &titleB[(size_t)(v * w)]; for (int x = 0; x < W; ++x) { const int uu = (int)(((float)x - 640) / sc + 320); o[x] = uu >= 0 && uu < w ? q[uu] : 0xff000000u; } }
     }

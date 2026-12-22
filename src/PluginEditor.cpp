@@ -132,7 +132,7 @@ void GgPanel::press(int id, const juce::MouseEvent *e)
     else if (id >= 40 && id < 56) { if ((id - 40) & 1) proc.snapSave((id - 40) / 2); else proc.snapLoad((id - 40) / 2); }
     else if (id >= 60 && id < 68) show(dg::ROOMV, id - 60);
     else if (id == 100 || id == 101) walk((st.room + (id == 100 ? 7 : 1)) % 8);
-    else if (id == 102) st.actNote = 1;                    /* poke the monster */
+    else if (id == 102) st.poke = 1;                    /* poke the monster */
 }
 void GgPanel::stepList(int p, int d)
 {
@@ -180,7 +180,7 @@ void GgPanel::refresh()
 void GgPanel::tick(double dt)
 {
     t += dt; st.t = t; const float d = (float)dt;
-    st.actNote *= std::exp(-d * 3.2f); st.actThump *= std::exp(-d * 6); st.actTick *= std::exp(-d * 9);
+    st.actNote *= std::exp(-d * 3.2f); st.poke *= std::exp(-d * 1.8f); st.actThump *= std::exp(-d * 6); st.actTick *= std::exp(-d * 9);
     refresh();
     if (st.splash > 0) { st.splash -= d / 3.8f; if (st.splash <= 0) { st.splash = 0; dun.touch(); } }
     if (st.walkTo >= 0) { st.walk += d / 1.6f; if (st.walk >= 1) { st.room = st.walkTo; proc.uiRoom = st.room; st.walkTo = -1; st.walk = -1; } }

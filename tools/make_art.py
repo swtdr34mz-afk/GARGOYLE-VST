@@ -13,6 +13,19 @@ def pal(i,k):
     r=cv2.cvtColor(np.array(im),cv2.COLOR_RGB2BGR); return np.dstack([r,i[:,:,3]]) if ch==4 else r
 D={'orc':(94,273,106,222),'dragon':(108,255,106,222),'orb':(113,250,108,225),'skel':(109,274,106,222),'slime':(111,248,106,218),'behold':(102,246,104,225),'gold':(111,250,106,222),'water':(119,250,106,205)}
 MB={'orc':(88,116,172,184),'dragon':(103,122,152,134),'orb':(132,144,98,148),'skel':(120,112,142,176),'slime':(98,132,154,110),'behold':(104,82,142,146),'gold':(86,134,146,132),'water':(112,116,136,114)}
+# where the painted torches burn: middle, lowest row, width. The plugin burns its own fire there (src/Fire.h)
+FLAMES={'orc':((25,136,34),(326,136,34)),'orb':((45,181,20),(311,181,20)),'skel':((27,136,32),(334,140,24)),'slime':((28,146,24),(322,146,24)),'gold':((28,142,34),(327,142,32)),'water':((39,146,24),(334,143,26))}
+def noflame(im,cx,base,w,tall):
+    """the flame out of the picture: dark bricks in its place (its own shape and a rim, no more)"""
+    h,W=im.shape[:2]; H=w*tall; yy,xx=np.mgrid[0:h,0:W].astype(np.float32); u=(base-yy)/H; prof=np.interp(u,[-.02,0,.12,.28,.45,.62,.8,1.0,1.02],[0,.50,.60,.62,.52,.36,.24,.14,0])*w
+    m=(np.abs(xx-cx)<=prof)&(u>=0); rg=np.random.default_rng(int(cx*7+base)); bh=max(8,int(w*.46)); r=((yy-base+400*bh)//bh).astype(int); bw=bh*1.45; off=(r%2)*bw*.5+(r*37%5); c=((xx-cx+off+4000)//bw).astype(int)
+    tone=.75+.5*((r*7919+c*104729)%97)/97.; fy=(yy-base+400*bh)%bh; fx=(xx-cx+off+4000)%bw; d=.9*cv2.resize(rg.normal(0,1,(h,W)).astype(np.float32),(W,h)); l=tone*(1+.10*d)
+    e=max(1,round(bh*.09)); l=np.where((fy<e)|(fx<e),.18,np.where((fy<2*e)|(fx<2*e),l*1.5,np.where(fy>bh-1-e,l*.6,l)))
+    g3=cv2.resize(rg.normal(0,1,(h//3+1,W//3+1)).astype(np.float32),(W,h),interpolation=cv2.INTER_NEAREST); l=l*(1+.20*g3); near=np.exp(-(((xx-cx)/(w*.8))**2+((yy-base+w*.4)/(w*1.1))**2)); col=np.dstack([22+2*near,24+13*near,31+30*near])*l[...,None]
+    if w==20:                                                            # the shrine's columns: their own fluting goes on
+        t=int(base-H)-1; k=np.clip(t-(np.abs(((yy-t).astype(int))%22-11)),0,h-1).astype(int); col=im[k,np.arange(W)[None,:].repeat(h,0)]*.75
+    return np.where(m[...,None],np.clip(col,0,255),im).astype(np.uint8)
+SPLASHF=((39,181,40,2.0),(601,181,40,2.0),(186,119,18,2.0),(454,119,18,2.0))
 geo={};big=[]
 for k,n in enumerate(names):
     x=[14,398,782,1166][k%4]; y=16 if k<4 else 526
@@ -33,6 +46,9 @@ for k,n in enumerate(names):
         cv2.ellipse(fg,(233,195),(20,27),0,0,360,1,-1); t2=np.zeros_like(fg); cv2.line(t2,(204,212),(217,240),1,13); fg|=(t2>0)&(lum>105)
         fg=cv2.morphologyEx(fg,cv2.MORPH_CLOSE,np.ones((3,3),np.uint8))
     if n=='gold': fg[:,:86+43]=0; fg[:,86+142:]=0                        # the chest alone, not the piles behind it
+    if n=='slime':                                                       # its own outline, without what floats beside it (drops are drawn)
+        ys=np.arange(110); R=np.interp(ys,[0,45,60,70,80,90,109],[112,111,117,124,133,147,147]); Lf=np.interp(ys,[0,45,60,70,80,90,109],[44,46,38,28,18,9,9])
+        for y in range(110): fg[132+y,:98+int(Lf[y])]=0; fg[132+y,98+int(R[y])+1:]=0
     nc,lab,stt,_=cv2.connectedComponentsWithStats(fg)
     if nc>1:
         mx=stt[1:,4].max(); 
@@ -60,6 +76,7 @@ for k,n in enumerate(names):
     x0,y0,ww,hh=bx
     lu=bgd.max(2).astype(np.float32); lu=cv2.GaussianBlur(np.minimum(lu,150),(0,0),26); hot=np.clip((bgd.max(2).astype(np.float32)-170)/50,0,1)*(bgd[...,2]>bgd[...,0].astype(int)+60)
     fl=(np.clip(62/(lu+18),.55,1.9)**.55)[...,None]; bgd=np.clip(bgd*(fl*(1-hot[...,None])+hot[...,None]),0,255).astype(np.uint8)
+    for fx,fy,fw in FLAMES.get(n,()): bgd=noflame(bgd,fx,fy,fw,2.35)
     jpg(n,pal(bgd,128)); jpg('m_'+n,pal(mon[y0:y0+hh,x0:x0+ww],96)); geo[n]=dict(d=D[n],m=bx,foot=foot)
     big.append(np.vstack([bgd,np.where(fg[...,None]>0,im,np.uint8([90,0,90]))]))
 with open(ROOT+'/src/Geo.inc','w') as fo:
@@ -72,7 +89,9 @@ poly=np.array([[245,410],[408,308],[470,362],[600,335],[740,300],[838,232],[945,
 m[:]=0; cv2.fillPoly(m,[poly],1); 
 S=(184,round(184*L.shape[0]/L.shape[1])); l=cv2.resize(L,S,interpolation=cv2.INTER_AREA); a=(cv2.resize(m.astype(np.float32),S,interpolation=cv2.INTER_AREA)>.5).astype(np.uint8)*255
 jpg('logo',pal(np.dstack([l,a]),96))
-jpg('splash',pal(cv2.resize(sp,(640,360),interpolation=cv2.INTER_AREA),160)); os.remove(OUT+'logo.png')
+sq=cv2.resize(sp,(640,360),interpolation=cv2.INTER_AREA)
+for q in SPLASHF: sq=noflame(sq,*q)
+jpg('splash',pal(sq,160)); os.remove(OUT+'logo.png')
 # stone for the frame: the wall of the splash, calm and dark
 w=cv2.resize(sp[640:900,560:1100],None,fx=.5,fy=.5,interpolation=cv2.INTER_AREA)
 rng=np.random.default_rng(3)
@@ -99,6 +118,10 @@ def crop(n,i,x,y,w,h,W): jpg(n,pal(cv2.resize(i[y:y+h,x:x+w],(W,round(W*h/w)),in
 #crop('i_orb',s,930,160,66,62,52)
 #crop('i_chest',s,900,668,122,115,52)
 orb=s[162:234,926:1002]; g=cv2.resize(orb,(76,72)); jpg('orbbig',g)
+# the panel (tools/art/panel.png), its two torches put out as well
+pn=cv2.imread(A+'panel.png')
+for x in(59,1219): pn=noflame(pn,x,127,62,1.35)
+cv2.imwrite(OUT+'main.png',pn,[cv2.IMWRITE_PNG_COMPRESSION,9])
 # the knobs: tools/knobs.py
 import knobs; knobs.make()
 # the pixel font, four sizes, as cover: glyph sheets (ASCII 32..126) and their widths

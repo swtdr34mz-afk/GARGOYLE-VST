@@ -83,6 +83,13 @@ static int standard()
     for (int i = 0; i < 12; ++i) { Proc q; q.prepareToPlay(48000, 512); std::unique_ptr<juce::AudioProcessorEditor> e(q.createEditor()); pump(5); } ok(true, "opened and closed twelve times");
     std::printf("standard: %d checks, %d failed\n", all, bad); return bad ? 1 : 0;
 }
+/* a film strip: the main view every .17 s, to look at how the monsters move */
+static int film(const juce::File &dir, int n)
+{
+    dir.createDirectory(); auto q = std::make_unique<Proc>(); q->prepareToPlay(48000, 512); std::unique_ptr<juce::AudioProcessorEditor> e(q->createEditor()); auto &pn = dynamic_cast<GgEditor *>(e.get())->getPanel(); e->setSize(1280, 800); pn.st.splash = 0; pn.show(0, 0); pump();
+    for (int i = 0; i < n; ++i) { for (int k = 0; k < 4; ++k) { run(*q, 4); pn.tick(1 / 24.); } auto im = e->createComponentSnapshot(e->getLocalBounds()); auto f = dir.getChildFile("f" + juce::String(i).paddedLeft('0', 3) + ".png"); f.deleteFile(); juce::FileOutputStream o(f); juce::PNGImageFormat().writeImageToStream(im, o); }
+    return 0;
+}
 static int shots(const juce::File &dir, float k)
 {
     dir.createDirectory(); Proc p; p.prepareToPlay(48000, 512); std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor()); auto &pn = dynamic_cast<GgEditor *>(e.get())->getPanel(); e->setSize((int)(1280 * k), (int)(800 * k));
@@ -106,6 +113,7 @@ static void tails()
 }
 int main(int c, char **v)
 {
+    if (c > 2 && juce::String(v[1]) == "film") { juce::ScopedJuceInitialiser_GUI g; return film(juce::File::getCurrentWorkingDirectory().getChildFile(v[2]), c > 3 ? std::atoi(v[3]) : 40); }
     if (c > 1 && juce::String(v[1]) == "tails") { juce::ScopedJuceInitialiser_GUI g; tails(); return 0; }
     juce::ScopedJuceInitialiser_GUI gui; const juce::String m = c > 1 ? v[1] : "standard";
     if (m == "shots") return shots(juce::File::getCurrentWorkingDirectory().getChildFile(c > 2 ? v[2] : "shots"), c > 3 ? (float)std::atof(v[3]) : 1.f);
