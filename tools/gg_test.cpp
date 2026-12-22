@@ -30,6 +30,13 @@ static int standard()
     p->setCurrentProgram(0); d = {}; for (int i = 0; i < gg::NP; ++i) if (std::fabs(p->value(i) - gg::INFO[i].def) > 1e-4f) d << gg::INFO[i].id << " "; ok(d.isEmpty(), "just opened = INIT " + d);
     ok(p->getNumPrograms() == 4, "INIT and three SIGNATURE sounds");
     for (int i = 0; i < 4; ++i) { p->setCurrentProgram(i); ok(run(*p, 60) == 0, p->getProgramName(i) + ": silent when picked"); on(i == 3 ? 33 : 48); if (i < 3) { on(55); on(63); } const float pk = run(*p, 500); ok(pk > .05f && pk <= .7081f, "   and sounds, peak " + juce::String(juce::Decibels::gainToDecibels(pk), 1) + " dB"); for (int n : {33, 48, 55, 63}) off(n); run(*p, 4000); }
+    for (int i = 0; i < 4; ++i) {                        /* another preset over a low key: nothing of the old one stays, a key still down goes on, no click */
+        Proc q; q.prepareToPlay(48000, 512); q.setCurrentProgram(i); run(q, 5); on(36); run(q, 300); off(36); run(q, 1); q.setCurrentProgram((i + 1) % 4); run(q, 5); const float left = run(q, 300);
+        on(36); run(q, 400); float rest = 0, step = 0, x1 = 0, x2 = 0; const auto kink = [&](int n) { float m = 0; for (int b = 0; b < n; ++b) { run(q, 1); for (int k = 0; k < 512; ++k) { const float x = B.getSample(0, k); m = std::max(m, std::fabs(x - 2 * x1 + x2)); x2 = x1; x1 = x; } } return m; };
+        kink(1); rest = kink(200); q.setCurrentProgram(i); step = kink(12); const float on2 = run(q, 300); rest = std::max(rest, kink(200));
+        ok(left < 1e-4f && on2 > .03f && step < rest * 1.5f + .002f, "preset " + juce::String(i) + " to the next: the old tail is gone (" + juce::String(left, 6) + "), a key held goes on (" + juce::String(on2, 3) + "), no click (" + juce::String(step / rest, 2) + " x)"); off(36); }
+    { Proc q; q.prepareToPlay(48000, 512); on(36); run(q, 200); q.setValue(gg::FREEZE, 1); off(36); run(q, 200); q.setCurrentProgram(2); run(q, 200); ok(run(q, 20) > .003f, "FREEZE: the frozen drone stays under a new preset"); }
+    { Proc q; q.prepareToPlay(48000, 512); float m = 0; on(36); for (int i = 0; i < 400; ++i) { q.setCurrentProgram(i % 4); if (i % 7 == 3) on(40 + i % 9); if (i % 7 == 6) off(40 + (i - 3) % 9); m = std::max(m, run(q, 1 + i % 5)); } ok(std::isfinite(m) && m <= .7081f, "running through the presets: never louder than -3 dB " + juce::String(m, 3)); }
     p->setCurrentProgram(0); run(*p, 3000);
     { ok(run(*p, 200) == 0, "nothing played: silence"); const double t = juce::Time::getMillisecondCounterHiRes(); run(*p, 3000); const double pc = (juce::Time::getMillisecondCounterHiRes() - t) / (3000 * 512 / 48.0) * 100; ok(pc < 1, "nothing played: " + juce::String(pc, 2) + " % of a core"); }
     /* the project */
@@ -87,8 +94,19 @@ static int shots(const juce::File &dir, float k)
     p.setValue(gg::OMEN + 2, .6f); p.setValue(gg::OMEN + 6, .4f); p.setValue(gg::OMEN, gg::ch(5, gg::NRATE)); pn.show(2, 0); pump(); for (int i = 0; i < 240; ++i) { run(p, 4); pn.tick(1 / 24.); } save("modulation"); p.snapSave(0); p.snapSave(2); pn.show(3, 0); pump(); for (int i = 0; i < 4; ++i) pn.tick(1 / 24.); save("snapshots");
     return 0;
 }
+/* how long each preset rings after a low key, and what is left of it after a change of preset */
+static void tails()
+{
+    const auto lev = [](Proc &q, int blocks) { float m = 0; for (int i = 0; i < blocks; ++i) m = std::max(m, run(q, 1)); return 20 * std::log10(m + 1e-7f); };
+    for (int pr = 0; pr < 4; ++pr) {
+        Proc q; q.prepareToPlay(48000, 512); q.setCurrentProgram(pr); run(q, 20); on(36); const float a = lev(q, 300); off(36); int n = 0; float t20 = 0, t40 = 0; for (; n < 6000; n += 5) { const float b = lev(q, 5); if (!t20 && b < a - 20) t20 = (float)n * 512 / 48000; if (b < a - 40) { t40 = (float)n * 512 / 48000; break; } }
+        std::printf("%d: level %.1f dB, -20 dB after %.1f s, -40 dB after %.1f s\n", pr, a, t20, t40);
+        Proc z; z.prepareToPlay(48000, 512); z.setCurrentProgram(pr); run(z, 20); on(36); lev(z, 300); off(36); run(z, 1); z.setCurrentProgram((pr + 1) % 4); std::printf("   other preset:"); for (int i = 0; i < 6; ++i) { std::printf(" %.0f", lev(z, 10)); run(z, 37); } std::printf(" dB (every .5 s)\n");
+    }
+}
 int main(int c, char **v)
 {
+    if (c > 1 && juce::String(v[1]) == "tails") { juce::ScopedJuceInitialiser_GUI g; tails(); return 0; }
     juce::ScopedJuceInitialiser_GUI gui; const juce::String m = c > 1 ? v[1] : "standard";
     if (m == "shots") return shots(juce::File::getCurrentWorkingDirectory().getChildFile(c > 2 ? v[2] : "shots"), c > 3 ? (float)std::atof(v[3]) : 1.f);
     return standard();

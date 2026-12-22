@@ -43,15 +43,15 @@ const std::pair<const char *, Set> FACTORY[4] = {
     {"INIT", {}},
     /* sus chords out of an old cartridge: two chips breathing against each other, the arpeggio half melted, a wide slow echo */
     {"SIGNATURE POLY", {{gg::CHIP_A, gg::ch(0, 16)}, {gg::CHIP_B, gg::ch(9, 16)}, {gg::QUEST, .42f}, {gg::RUNE, .30f}, {gg::MIRROR, .45f}, {gg::HORDE, .55f}, {gg::SIGIL, gg::ch(2, 12)}, {gg::OCTAVES, .5f}, {gg::SPEED, .52f}, {gg::MELT, .52f},
-        {gg::TORCH, .66f}, {gg::FLAME, .22f}, {gg::AWAKEN, .30f}, {gg::SLUMBER, .58f}, {gg::DEPTHS, .18f}, {gg::PORTAL, gg::ch(6, 9)}, {gg::WEIGHT, .30f}, {gg::WIDTH, .8f}, {gg::ECHO, .46f}, {gg::TIME, gg::ch(5, 9)}, {gg::HAUNT, .62f}, {gg::FOG, .60f},
-        {gg::HALL, .42f}, {gg::DECAY, .55f}, {gg::GHOSTS, .30f}, {gg::OMEN, gg::ch(2, 20)}, {gg::OMEN + 1, gg::ch(7, 10)}, {gg::OMEN + 2, .30f}, {gg::OMEN + 3, gg::ch(1, 12)}}},
+        {gg::TORCH, .66f}, {gg::FLAME, .22f}, {gg::AWAKEN, .30f}, {gg::SLUMBER, .50f}, {gg::DEPTHS, .18f}, {gg::PORTAL, gg::ch(6, 9)}, {gg::WEIGHT, .30f}, {gg::WIDTH, .8f}, {gg::ECHO, .46f}, {gg::TIME, gg::ch(5, 9)}, {gg::HAUNT, .48f}, {gg::FOG, .60f},
+        {gg::HALL, .40f}, {gg::DECAY, .42f}, {gg::GHOSTS, .30f}, {gg::OMEN, gg::ch(2, 20)}, {gg::OMEN + 1, gg::ch(7, 10)}, {gg::OMEN + 2, .30f}, {gg::OMEN + 3, gg::ch(1, 12)}}},
     /* a choir of 8-bit voices over Mega Drive brass, opening like a gate over half a minute */
-    {"SIGNATURE PAD", {{gg::CHIP_A, gg::ch(15, 16)}, {gg::CHIP_B, gg::ch(4, 16)}, {gg::QUEST, .38f}, {gg::RUNE, .28f}, {gg::MIRROR, .30f}, {gg::HORDE, .72f}, {gg::BITS, .16f}, {gg::TORCH, .60f}, {gg::FLAME, .10f}, {gg::AWAKEN, .68f}, {gg::SLUMBER, .74f},
-        {gg::DEPTHS, .30f}, {gg::PORTAL, gg::ch(2, 9)}, {gg::WEIGHT, .34f}, {gg::WIDTH, .85f}, {gg::ECHO, .28f}, {gg::HAUNT, .55f}, {gg::FOG, .85f}, {gg::HALL, .60f}, {gg::DECAY, .68f}, {gg::GHOSTS, .55f}, {gg::MOON, .42f}, {gg::WANDER, .55f},
+    {"SIGNATURE PAD", {{gg::CHIP_A, gg::ch(15, 16)}, {gg::CHIP_B, gg::ch(4, 16)}, {gg::QUEST, .38f}, {gg::RUNE, .28f}, {gg::MIRROR, .30f}, {gg::HORDE, .72f}, {gg::BITS, .16f}, {gg::TORCH, .60f}, {gg::FLAME, .10f}, {gg::AWAKEN, .68f}, {gg::SLUMBER, .62f},
+        {gg::DEPTHS, .30f}, {gg::PORTAL, gg::ch(2, 9)}, {gg::WEIGHT, .34f}, {gg::WIDTH, .85f}, {gg::ECHO, .28f}, {gg::HAUNT, .45f}, {gg::FOG, .85f}, {gg::HALL, .54f}, {gg::DECAY, .50f}, {gg::GHOSTS, .55f}, {gg::MOON, .42f}, {gg::WANDER, .55f},
         {gg::OMEN, gg::ch(1, 20)}, {gg::OMEN + 1, 0}, {gg::OMEN + 2, .55f}, {gg::OMEN + 3, gg::ch(1, 12)}, {gg::OMEN + 4, gg::ch(2, 20)}, {gg::OMEN + 5, gg::ch(7, 10)}, {gg::OMEN + 6, .35f}, {gg::OMEN + 7, 0}}},
     /* one key: Atari poly growl on a 1-bit floor, a heartbeat that pulls everything down */
     {"SIGNATURE BASS", {{gg::MODE, 0}, {gg::CHIP_A, gg::ch(5, 16)}, {gg::CHIP_B, gg::ch(10, 16)}, {gg::QUEST, .45f}, {gg::RUNE, .34f}, {gg::MIRROR, .45f}, {gg::HORDE, .38f}, {gg::BITS, .35f}, {gg::DENSITY, .45f}, {gg::PUMP, .62f}, {gg::GLEVEL, .62f},
-        {gg::TORCH, .56f}, {gg::FLAME, .34f}, {gg::AWAKEN, .28f}, {gg::SLUMBER, .45f}, {gg::DEPTHS, .52f}, {gg::PORTAL, gg::ch(4, 9)}, {gg::WEIGHT, .58f}, {gg::WIDTH, .55f}, {gg::ECHO, .22f}, {gg::HALL, .28f}, {gg::GHOSTS, .12f}, {gg::CREEP, .42f},
+        {gg::TORCH, .56f}, {gg::FLAME, .34f}, {gg::AWAKEN, .28f}, {gg::SLUMBER, .45f}, {gg::DEPTHS, .52f}, {gg::PORTAL, gg::ch(4, 9)}, {gg::WEIGHT, .58f}, {gg::WIDTH, .55f}, {gg::ECHO, .22f}, {gg::HALL, .26f}, {gg::DECAY, .30f}, {gg::GHOSTS, .12f}, {gg::CREEP, .42f},
         {gg::OMEN, gg::ch(12, 20)}, {gg::OMEN + 1, gg::ch(2, 10)}, {gg::OMEN + 2, .42f}, {gg::OMEN + 3, 0}}}};
 } // namespace
 
@@ -81,6 +81,7 @@ void GgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
     const int N = buf.getNumSamples(), ch = buf.getNumChannels();
     if (!ready || ch < 1) { buf.clear(); midi.clear(); return; }
     if (resetReq.exchange(false)) eng->reset();
+    if (changeReq.exchange(false)) eng->change();        /* (before the new knobs) */
     for (int p = 0; p < gg::NP; ++p) eng->set(p, value(p));
     eng->setHold(value(gg::HOLD) > .5f);
     gg::Engine::Transport tr;
@@ -130,7 +131,7 @@ void GgProcessor::applyFactory(int i)
     i = juce::jlimit(0, 3, i); program.store(i);
     std::array<float, gg::NP> v; for (int p = 0; p < gg::NP; ++p) v[(size_t)p] = gg::INFO[p].def;
     for (auto &s : FACTORY[i].second) v[(size_t)s.first] = s.second;
-    applyAll(v); setName(FACTORY[i].first); snapNow = -1;
+    changeReq.store(true); applyAll(v); setName(FACTORY[i].first); snapNow = -1;
 }
 juce::File GgProcessor::presetFolder() { auto d = swtd::folder::of("GARGOYLE").getChildFile("Presets"); d.createDirectory(); return d; }
 bool GgProcessor::savePreset(const juce::File &f)
@@ -145,7 +146,7 @@ bool GgProcessor::loadPreset(const juce::File &f)
     if (f.getSize() > 65536) return false;
     auto x = juce::XmlDocument::parse(f); if (x == nullptr || !x->hasTagName("GARGOYLE_PRESET")) return false;
     std::array<float, gg::NP> v; for (int p = 0; p < gg::NP; ++p) { const double d = x->getDoubleAttribute(gg::INFO[p].id, (double)gg::INFO[p].def); v[(size_t)p] = std::isfinite(d) ? juce::jlimit(0.0f, 1.0f, (float)d) : gg::INFO[p].def; }
-    applyAll(v); setName(f.getFileNameWithoutExtension().toUpperCase()); snapNow = -1; return true;
+    changeReq.store(true); applyAll(v); setName(f.getFileNameWithoutExtension().toUpperCase()); snapNow = -1; return true;
 }
 void GgProcessor::snapSave(int i)
 {
@@ -169,7 +170,7 @@ void GgProcessor::randomize()
     s(gg::ECHO, u(0, .5f)); s(gg::TIME, li(gg::NTIME, 2)); s(gg::HAUNT, u(.3f, .75f)); s(gg::FOG, u(.2f, 1)); s(gg::HALL, u(.15f, .6f)); s(gg::DECAY, u(.35f, .8f)); s(gg::GHOSTS, u(0, .6f)); s(gg::MOON, u(.25f, .65f));
     s(gg::WANDER, u(.15f, .7f));
     for (int i = 0; i < gg::NOMEN; ++i) { const int o = gg::OMEN + 4 * i; s(o, li(14)); s(o + 1, li(gg::NSHAPE)); s(o + 2, r.nextFloat() < .5f ? u(.1f, .45f) : 0.0f); int pt = r.nextInt(gg::NPATH); if (pt == 7) pt = 0; s(o + 3, gg::ch(pt, gg::NPATH)); }
-    applyAll(v); setName("RANDOM"); snapNow = -1;
+    changeReq.store(true); applyAll(v); setName("RANDOM"); snapNow = -1;
 }
 
 /* --------------------------------------------------------------------------------------------------------- state --- */

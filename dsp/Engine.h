@@ -79,6 +79,8 @@ public:
         for (auto &e : ec) std::fill(e.begin(), e.end(), 0.0f);
         for (auto &c : df) for (auto &d : c) std::fill(d.begin(), d.end(), 0.0f);
         hall.clear();
+        if (leaving) std::copy(next, next + NP, want);
+        leaving = false; door = 1; ecAge = ecN;
         heldN = physN = 0; last = -1; ecW = 0; std::memset(dfW, 0, sizeof dfW);
         std::fill(laL.begin(), laL.end(), 0.0f); std::fill(laR.begin(), laR.end(), 0.0f); std::fill(laG.begin(), laG.end(), 1.0f);
         laH = laT = 0; laAt = 0; laClock = 0; laSum = laN; limG = 1;
@@ -91,7 +93,11 @@ public:
         polyG = 1; breathMod = bw0 = 1; tuneMod = pressS = press = bendS = bendTo = cutS = 0; arpPh = 0; portS = -12; subF = 40; hallT = 3; ecD = ecNew = 0; ecX = 1; fzS = 0; g0v = -1; grStep = -1; ghWait = 0;
         std::copy(want, want + NP, cur);
     }
-    void set(int p, float v) { want[p] = v; }
+    void set(int p, float v) { (leaving ? next : want)[p] = v; }
+    /* another preset: call it before its knobs come in. The old sound goes in 40 ms with its own knobs, echo, hall and ghosts are
+       emptied, and the keys still down begin again in the new sound */
+    void change() { if (idle() || on(FREEZE)) return;   /* (FREEZE: the frozen drone stays on purpose) */
+        if (!leaving) { std::copy(want, want + NP, next); leaving = true; } }
     float get(int p) const { return want[p]; }
 
     /* ------------------------------------------------------------------------------------------------- the keys --- */
@@ -119,6 +125,7 @@ public:
     void cc74(float v) { cutCc = v; }                    /* -1 .. 1 round the TORCH knob */
     void setHold(bool h)                                 /* the torch in the panel: on without a key, the drone starts by itself */
     {
+        if (leaving) return;                             /* (it is asked again with every block) */
         if (h && !holdWas && physN == 0 && !sounding()) start(last >= 0 ? last : 36, .7f), quiet = 0, ++view.notes;
         if (!h && holdWas && !sustain) releaseUnheld();
         holdWas = h;
@@ -135,12 +142,34 @@ public:
         for (int at = 0; at < n;) {
             const int m = std::min(B, n - at);
             block(L + at, R + at, m, t, (float)bpm);
+            if (leaving || door < 1) {
+                const float st = isr / (leaving ? -.04f : .012f);
+                for (int i = 0; i < m; ++i) { door = std::clamp(door + st, 0.0f, 1.0f); const float g = smooth01(door); L[at + i] *= g; R[at + i] *= g; }
+                if (leaving && door <= 0) arrive();
+            }
             t.ppq += (double)m * bpm / 60.0 / (double)sr;
             at += m;
         }
     }
 
 private:
+    bool leaving = false; float door = 1, next[NP] = {}; int ecAge = 0;   /* ecAge: how much of the echo's memory is of now */
+    void arrive()
+    {
+        leaving = false; std::copy(next, next + NP, want);
+        int nt[NV]; float vl[NV]; int k = 0;
+        for (int round = 0; round < NV; ++round) { Voice *o = nullptr; for (auto &v : vs) if (v.gate && (!o || v.age < o->age)) o = &v; if (!o) break; nt[k] = o->note; vl[k++] = o->vel; o->gate = false; }
+        for (auto &v : vs) { v.used = v.gate = false; v.amp = v.env = 0; }
+        for (auto &g : gh) g.t = 1;
+        for (auto &c : df) for (auto &d : c) std::fill(d.begin(), d.end(), 0.0f);
+        hall.clear(); ecAge = 0; ecD = ecNew = 0; ecX = 1; hallT = decaySec(want[DECAY]); g0v = -1; g0w = want[WIDTH];
+        sendHp = wetHp = Svf(); bassS = Svf(); tickF = Svf(); th = {}; tk = {}; to = {}; thA = tkA = toA = pumpS = 0;
+        for (float *p : {dcX, dcY, hfL, ecLp, ecHp}) p[0] = p[1] = 0;
+        hfE = 0; hfG = 1; dryE = 0; subE = 0; polyG = 1; ghWait = .5f;
+        std::copy(want, want + NP, cur); chip[0] = chip[1] = -1; chipG = 1;
+        if (k) last = -1;
+        for (int i = 0; i < k; ++i) { start(nt[i], vl[i]); last = nt[i]; }   /* (no glide out of the old sound) */
+    }
     struct Osc { float ph = 0, inc = 0, gL = 0, gR = 0; Wander w; };
     struct Voice {
         bool gate = false, used = false;
@@ -534,7 +563,7 @@ private:
             const float open = 1 - fzS;
             const float s0 = sendHp.hp(0, d[0] + gL + gs[i] * .6f, sHp, 1.4f, sH) * open, s1 = sendHp.hp(1, d[1] + gR + gs[i] * .6f, sHp, 1.4f, sH) * open;
             /* the echo: two taps change places when TIME moves (no pitch whine); ping-pong; FOG smears every repeat */
-            auto tap = [&](int c, float D) { float x = (float)ecW - D; if (x < 0) x += (float)ecN; int a = (int)x; if (a >= ecN) { a = 0; x = 0; }   /* (a hair under zero rounds up to the end) */
+            auto tap = [&](int c, float D) { if (D >= (float)ecAge - 1) return 0.0f; float x = (float)ecW - D; if (x < 0) x += (float)ecN; int a = (int)x; if (a >= ecN) { a = 0; x = 0; }   /* (a hair under zero rounds up to the end) */
                 const int b = a + 1 >= ecN ? 0 : a + 1; const float f = x - (float)a; return ec[c][(size_t)a] + (ec[c][(size_t)b] - ec[c][(size_t)a]) * f; };
             float e0 = tap(0, ecD), e1 = tap(1, ecD);
             if (ecX < 1) { const float q = smooth01(ecX); e0 += (tap(0, ecNew) - e0) * q; e1 += (tap(1, ecNew) - e1) * q; ecX += isr / .08f; if (ecX >= 1) { ecD = ecNew; ecX = 1; } }
@@ -550,6 +579,7 @@ private:
             ec[0][(size_t)ecW] = 1.5f * drive((s0 + (r[1]) * FB) * .6667f) ; ec[1][(size_t)ecW] = 1.5f * drive((s1 + (r[0]) * FB) * .6667f);
             if (fzS > .5f) { ec[0][(size_t)ecW] = s0 + r[1] * FB; ec[1][(size_t)ecW] = s1 + r[0] * FB; }
             if (++ecW >= ecN) ecW = 0;
+            if (ecAge < ecN) ++ecAge;
             float yl, yr;
             hall.run((.5f * (s0 + s1) + .28f * (e0 + e1) * EW * open + .4f * (gL + gR) * open) * .8f, hallT, damp, yl, yr, 1.5f, .03f);
             /* the wet steps back under a loud dry sound */

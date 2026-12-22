@@ -74,7 +74,7 @@ private:
     std::array<juce::RangedAudioParameter *, gg::NP> params{};
     std::array<std::atomic<float> *, gg::NP> raw{};
     std::atomic<int> program{0};
-    std::atomic<bool> resetReq{false};
+    std::atomic<bool> resetReq{false}, changeReq{false};
     juce::CriticalSection nameLock;
     juce::String name{"INIT"};
     void setName(const juce::String &n) { const juce::ScopedLock l(nameLock); name = n; }
