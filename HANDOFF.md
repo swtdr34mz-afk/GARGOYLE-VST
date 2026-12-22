@@ -1,0 +1,13 @@
+# HANDOFF - GARGOYLE (plugin)
+
+- `dsp/` the sound, new (nothing from the FM-1 mod): `Params.h` one table of all knobs, `Chips.h` sixteen chips as band-limited tables
+  (8 places of RUNE x 5 depths of BITS), `Engine.h` voices, echo, hall (common/swtd_hall.h), GHOSTS, GROOVE, OMEN, limiter.
+  Test and sounds: `g++ -O3 -ffast-math -fno-finite-math-only -std=c++17 -Idsp -Icommon tools/listen.cpp -o t && ./t folder` (`-v`: every chip).
+- `src/Dungeon.h` draws everything into 1280 x 800 pixels, no JUCE. Rooms from `res/art` (made by `tools/make_art.py` out of `tools/art`).
+- `src/PluginEditor.*` unseen hands over the picture. `tools/gg_test.cpp`: `standard` (all checks), `shots <dir>` (pictures).
+  Build: `cmake -B build -G Ninja -DGG_TOOLS=ON && ninja -C build gg_test`.
+- No section zoom (one picture of pixels), no MPE (the player's list).
+
+## Open
+- The knobs: five designs in `tools/knobs.py`, one to be chosen; then into make_art.py / Dungeon.h (`cap`, `ring`).
+- Then: the independent check, icon, homepage card and manual, release.
