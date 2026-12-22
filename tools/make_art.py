@@ -94,30 +94,8 @@ def crop(n,i,x,y,w,h,W): jpg(n,pal(cv2.resize(i[y:y+h,x:x+w],(W,round(W*h/w)),in
 #crop('i_orb',s,930,160,66,62,52)
 #crop('i_chest',s,900,668,122,115,52)
 orb=s[162:234,926:1002]; g=cv2.resize(orb,(76,72)); jpg('orbbig',g)
-# the knobs: black turned metal, its fine rings, a white mark; the light stays where it is while the cap and its wear turn
-def knobs(name,R,V,NFR,cols):
-    S=3; N=R*S; yy,xx=np.mgrid[0:N,0:N].astype(np.float32); c=N/2-.5; X=(xx-c)/(N/2); Y=(yy-c)/(N/2); r=np.hypot(X,Y); th=np.arctan2(Y,X); sheet=[]
-    for v in range(V):
-        g=np.random.default_rng(60+v); no=np.zeros_like(r)
-        for q,a_ in((3,.5),(8,.8),(26,.8)): no+=a_*cv2.resize(g.standard_normal((N//q+2,)*2).astype(np.float32),(N,N),interpolation=cv2.INTER_CUBIC)
-        ring=g.standard_normal(400).astype(np.float32); row=[]; tilt=(g.random()-.5)*.12
-        for f in range(NFR):
-            ang=np.deg2rad(-135+270*f/(NFR-1)-90); co,si=np.cos(-ang),np.sin(-ang); rx=co*X-si*Y; ry=si*X+co*Y
-            nr=cv2.warpAffine(no,cv2.getRotationMatrix2D((c,c),-np.rad2deg(ang),1),(N,N),borderMode=cv2.BORDER_REFLECT)
-            a1=np.cos(2*(th-.85-tilt))*.5+.5; a2=np.cos(2*(th+2.2+tilt))*.5+.5; an=a1**7*.95+a2**9*.35                    # turned metal: two fans of light
-            fine=ring[np.clip((r*150).astype(int),0,399)]*.05
-            face=.13+.50*an+fine*(.4+an)+nr*.022
-            col=face[...,None]*np.array([1.06,1.0,.97])
-            sk=(.17+.5*np.clip(-(X*.6+Y*.8)/np.maximum(r,.01),0,1)**1.5+.10*np.clip((X*.6+Y*.8)/np.maximum(r,.01),0,1))*(1+.45*np.sign(np.cos((th-ang)*30))*.6)   # the knurled skirt
-            col=np.where((r>.76)[...,None],(sk[...,None]*np.array([.72,.68,.68])),col)
-            col*=(1-.75*np.clip(1-np.abs(r-.765)/.03,0,1))[...,None]; col+=(np.clip(1-np.abs(r-.735)/.02,0,1)*.28*np.clip(-(X*.6+Y*.8)/np.maximum(r,.01),0,1))[...,None]
-            wear=np.clip(nr*.6-.55,0,1)*(np.abs(r-.72)<.09); col=col+wear[...,None]*.28
-            pt=(rx>.30)&(rx<.71)&(np.abs(ry)<.062+.012*(R<60)); col=np.where(pt[...,None],np.array([.93,.96,.98])*(1-.12*np.clip(nr,0,1))[...,None],col); hol=(rx>.27)&(rx<.74)&(np.abs(ry)<.10+.012*(R<60))&~pt; col=np.where(hol[...,None],col*.35,col)
-            im=cv2.resize(np.clip(col*255,0,255).astype(np.uint8),(R,R),interpolation=cv2.INTER_AREA); al=cv2.resize(np.clip((.985-r)*50,0,1).astype(np.float32),(R,R),interpolation=cv2.INTER_AREA)
-            row.append(np.dstack([im,(al*255).astype(np.uint8)]))
-        sheet.append(np.hstack(row))
-    z=np.vstack(sheet); q=pal(z,cols); q[...,3]=z[...,3]; cv2.imwrite(OUT+name+'.png',q,[cv2.IMWRITE_PNG_COMPRESSION,9]); return z
-z=knobs('knob',52,4,49,48); knobs('knob_big',88,1,49,64); cv2.imwrite('/tmp/k.png',cv2.resize(z[:,:52*10],None,fx=2.4,fy=2.4))
+# the knobs: tools/knobs.py
+import knobs; knobs.make()
 # the pixel font, four sizes, as cover: glyph sheets (ASCII 32..126) and their widths
 from PIL import Image,ImageDraw,ImageFont
 import io

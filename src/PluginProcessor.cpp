@@ -21,6 +21,7 @@ float parse(int p, const juce::String &t0)
     for (int i = 0; i < n; ++i) if (juce::String(gg::text(p, (float)i / (float)(n - 1))) == t) return (float)i / (float)(n - 1);
     auto num = [](const juce::String &s) { double x = s.getDoubleValue(); if (s.contains("K")) x *= 1000; else if (s.contains("MS")) x *= .001; return x; };
     if (st) return juce::jlimit(0.0f, 1.0f, (float)(t.getIntValue() - 1) / (float)(st - 1));
+    if (p == gg::TORCH && num(t) > 0) return juce::jlimit(0.0f, 1.0f, (float)(std::log(num(t) / gg::torchHz(0)) / std::log(gg::torchHz(1) / gg::torchHz(0))));
     const double want = num(t); double best = 1e18; float at = gg::INFO[p].def, first = at;
     for (int i = 0; i < n; ++i) { const float v = (float)i / (float)(n - 1); const juce::String s(gg::text(p, v)); if (!s.containsAnyOf("0123456789")) continue; const double d = std::abs(num(s) - want); if (d < best - 1e-9) { best = d; at = first = v; } else if (d < best + 1e-9) at = v; }
     return .5f * (first + at);   /* (the middle of the places that read the same) */

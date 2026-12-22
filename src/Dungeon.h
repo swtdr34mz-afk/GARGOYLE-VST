@@ -67,7 +67,7 @@ public:
     /* the pictures by name; called once */
     template <class Load> void load(Load get)
     {
-        main = get("main"); splash = get("splash"); knobS = get("knob"); knobB = get("knob_big"); orb = get("orbbig"); tag = get("tag");
+        main = get("main"); splash = get("splash"); knobS = get("knob"); knobB = get("knob_big"); embS = get("emblem"); embB = get("emblem_big"); orb = get("orbbig"); tag = get("tag");
         f[0] = get("font_small"); f[1] = get("font_mid"); f[2] = get("font_big"); f[3] = get("font_name");
         for (int i = 0; i < NROOM; ++i) { Tex b = get(GEO[i].name), m = get((std::string("m_") + GEO[i].name).c_str()); build(full[i], b, m, i, 1.0f); build(small[i], b, m, i, .66f); }
         panel.resize((size_t)(W * H)); lit.resize((size_t)(W * 216));
@@ -115,7 +115,7 @@ public:
     }
 
 private:
-    Tex main, splash, knobS, knobB, orb, tag, f[4];
+    Tex main, splash, knobS, knobB, embS, embB, orb, tag, f[4];
     Art full[NROOM], small[NROOM];
     std::vector<u32> panel;
     struct Two { u8 a, b; }; std::vector<Two> lit;
@@ -469,30 +469,35 @@ private:
     /* the largest font that fits */
     void fit(const std::string &t, int x, int y, int room, u32 col, int al = 1) { text(t, x, y, textW(t, 1) <= room ? 1 : 0, col, al); }
 
-    void ring(int x, int y, float r, float v, bool bip, bool list, int steps, bool hot, float th)
+    /* the value round a knob: thirteen blocks, like a game's energy bar */
+    void blocks(int x, int y, float r, float v, bool mid, bool list, u32 col, bool hot, int size)
     {
-        const int R0 = (int)(r + th + 4); const float a1 = v * 270, mid = 135;
-        for (int j = -R0; j <= R0; ++j) for (int i = -R0; i <= R0; ++i) {
-            const float d = std::sqrt((float)(i * i + j * j)); if (d < r - 1 || d > r + th + 4) continue; float an = std::atan2((float)i, (float)-j) * 57.29578f + 135; if (an < -.01f && an > -135) an += 360; if (an < -3 || an > 273) continue; if (an > 270) an = 270; if (an < 0) an = 0;
-            bool on = bip ? (a1 >= mid ? an >= mid && an <= a1 : an <= mid && an >= a1) : an <= a1 && v > .002f; if (list && steps > 1 && steps < 21) { const float st = 270.0f / (float)(steps - 1); on = std::fabs(an - a1) < std::max(5.0f, st * .5f) ; }
-            const float e = fl(std::min(d - r + 1, r + th - d + .5f)); u32 &p = panel[(size_t)((y + j) * W + x + i)];
-            if (e > 0) { const u32 c = on ? (hot ? 0xffffc060u : 0xffff8a1cu) : 0xff2a2830u; auto mx = [&](int sh) { const int A = (int)(p >> sh & 255), B = (int)(c >> sh & 255); return (u32)(A + (int)((float)(B - A) * e)); }; p = 0xff000000u | mx(16) << 16 | mx(8) << 8 | mx(0); }
-            else if (on && d > r + th) { const float q = 1 - (d - r - th) / 4; add(p, (int)(70 * q), (int)(28 * q), 0); }
+        const float at = v * 12;
+        for (int i = 0; i < 13; ++i) {
+            const float a = (-225 + 270 * (float)i / 12) * .01745329f; const int bx = (int)std::lround(((float)x + std::cos(a) * r) / 2) * 2, by = (int)std::lround(((float)y + std::sin(a) * r) / 2) * 2;
+            const bool on = list ? std::fabs((float)i - at) < .55f : mid ? (at >= 6 ? (float)i >= 6 && (float)i <= at + .3f : (float)i <= 6 && (float)i >= at - .3f) : (float)i <= at + .3f && v > .004f;
+            u32 c = on ? col : 0xff2a2832u; if (on && hot) c = 0xffffffffu;
+            for (int j = -size; j < size; ++j) for (int q = -size; q < size; ++q) { const bool lo = on && (j == size - 1 || q == size - 1); u32 k = c; if (lo) k = 0xff000000u | (c >> 16 & 255) * 5 / 8 << 16 | (c >> 8 & 255) * 5 / 8 << 8 | (c & 255) * 5 / 8; panel[(size_t)((by + j) * W + bx + q)] = k; }
         }
     }
-    void cap(const Tex &t, int x, int y, float v, int variant)
+    void lay(const Tex &t, int sx, int sy, int S, int x, int y)
     {
-        const int S = t.h % 88 == 0 && t.h < 100 ? 88 : 52, n = t.w / S, fr = std::clamp((int)std::lround(v * (float)(n - 1)), 0, n - 1), vr = variant % (t.h / S);
-        for (int j = 0; j < S; ++j) for (int i = 0; i < S; ++i) { const int X = x - S / 2 + i, Y = y - S / 2 + j; { const float d = std::hypot((float)(i - S / 2) - 1.5f, (float)(j - S / 2) - 3) / ((float)S * .5f); if (d < 1.12f && d > .7f) { u32 &p = panel[(size_t)((Y) * W + X)]; const int k = d < 1 ? 90 : (int)(90 + 166 * (d - 1) / .12f); p = 0xff000000u | (p >> 16 & 255) * (u32)k / 256 << 16 | (p >> 8 & 255) * (u32)k / 256 << 8 | (p & 255) * (u32)k / 256; } }
-            const u32 c = t.at(fr * S + i, vr * S + j); const int a = (int)(c >> 24); if (!a) continue; u32 &p = panel[(size_t)(Y * W + X)]; auto mx = [&](int sh) { const int A = (int)(p >> sh & 255), B = (int)(c >> sh & 255); return (u32)(A + (B - A) * a / 255); }; p = 0xff000000u | mx(16) << 16 | mx(8) << 8 | mx(0);
-        }
+        for (int j = 0; j < S; ++j) for (int i = 0; i < S; ++i) { const u32 c = t.at(sx + i, sy + j); const int a = (int)(c >> 24); if (!a) continue; u32 &p = panel[(size_t)((y - S / 2 + j) * W + x - S / 2 + i)]; auto mx = [&](int sh) { const int A = (int)(p >> sh & 255), B = (int)(c >> sh & 255); return (u32)(A + (B - A) * a / 255); }; p = 0xff000000u | mx(16) << 16 | mx(8) << 8 | mx(0); }
     }
+    /* a knob: its room's stone ring turned to the value, its room's picture upright in the middle */
+    void cap(bool large, int x, int y, float v, int kind)
+    {
+        const Tex &t = large ? knobB : knobS, &e = large ? embB : embS; const int S = t.h / 13, n = t.w / S;
+        lay(t, std::clamp((int)std::lround(v * (float)(n - 1)), 0, n - 1) * S, kind * S, S, x, y); lay(e, kind * e.h, 0, e.h, x, y);
+    }
+    static int kindOf(int p) { if (p >= gg::OMEN) return 8 + (p - gg::OMEN) / 4; for (int i = 0; i < NROOM; ++i) if (p >= ROOMS[i].first && p < ROOMS[i].first + 4) return i; return 12; }
+    static u32 colourOf(int k) { static const u32 C[13] = {0xffffb83a, 0xffff7a3a, 0xff6ab4ff, 0xffe8dcb0, 0xff9ce04c, 0xffb88cf4, 0xffffc030, 0xff58ccc8, 0xffd48cf4, 0xff78dc88, 0xfff0c050, 0xff84c4f4, 0xffffa030}; return C[k]; }
     static bool bip(int p) { return p == gg::TUNE || p == gg::PORTAL; }
     void knob(int p, R r, const State &s, bool large)
     {
         const bool hot = s.hot == p; const float v = s.val[p]; const int st = gg::INFO[p].steps, x = r.x + r.w / 2; const std::string nm = gg::INFO[p].name, tx = gg::text(p, v);
-        if (large) { const int y = r.y + 62; ring(x, y, 46, v, bip(p), st > 0, st, hot, 5); cap(knobB, x, y, v, 0); text(nm, x - 58, r.y + 69, 1, hot ? 0xffffe2a0 : 0xffd8d6e2, 2); text(tx, x + 60, r.y + 69, 1, hot ? 0xffffffff : 0xffffb45a); return; }
-        const int y = r.y + 46; text(nm, x, r.y + 13, 3, hot ? 0xffffe2a0 : 0xffe2e0ea, 1); ring(x, y, 24.5f, v, bip(p), st > 0, st, hot, 3); cap(knobS, x, y, v, p * 7 + 3); text(tx, x, r.y + 88, textW(tx, 3) <= r.w - 1 ? 3 : 0, hot ? 0xffffffff : 0xffffb45a, 1);
+        if (large) { const int y = r.y + 62, kx = r.x + 74, kd = kindOf(p); blocks(kx, y, 52, v, bip(p), st > 0, colourOf(kd), hot, 3); cap(true, kx, y, v, kd); text(nm, kx + 68, y - 4, 1, hot ? 0xffffe2a0 : 0xffe2e0ea); text(tx, kx + 68, y + 20, 1, hot ? 0xffffffff : 0xffffb45a); return; }
+        const int y = r.y + 46; text(nm, x, r.y + 13, 3, hot ? 0xffffe2a0 : 0xffe2e0ea, 1); cap(false, x, y, v, kindOf(p)); text(tx, x, r.y + 88, textW(tx, 3) <= r.w - 1 ? 3 : 0, hot ? 0xffffffff : 0xffffb45a, 1);
     }
     void frameButton(R r, const std::string &t, bool on, bool hot, int font = 1)
     {   /* the panel's own frame, glowing when on */
@@ -506,12 +511,12 @@ private:
         static const char *const N[6] = {"MAIN", "ROOMS", "MODULATION", "SNAPSHOTS", "HOLD", "FREEZE"};
         const bool on[6] = {s.view == MAIN, s.view == ROOMV, s.view == MODUL, s.view == SNAPS, s.val[gg::HOLD] > .5f, s.val[gg::FREEZE] > .5f};
         for (int i = 0; i < 6; ++i) frameButton(nav(i), N[i], on[i], s.hotButton == i);
-        { const bool h = s.hot == gg::VOLUME; const int x = 75, y = 594; text("MASTER", x, 537, 1, 0xffe2e0ea, 1); ring(x, y, 46, s.val[gg::VOLUME], false, false, 0, h, 4); cap(knobB, x, y, s.val[gg::VOLUME], 0); text(gg::text(gg::VOLUME, s.val[gg::VOLUME]), x, 671, 1, h ? 0xffffffff : 0xffffb45a, 1); }
+        { const bool h = s.hot == gg::VOLUME; const int x = 75, y = 594; text("MASTER", x, 537, 1, 0xffe2e0ea, 1); blocks(x, y, 52, s.val[gg::VOLUME], false, false, colourOf(12), h, 3); cap(true, x, y, s.val[gg::VOLUME], 12); text(gg::text(gg::VOLUME, s.val[gg::VOLUME]), x, 671, 1, h ? 0xffffffff : 0xffffb45a, 1); }
         for (int y = 0; y < tag.h; ++y) for (int x = 0; x < tag.w; ++x) { const u32 c = tag.at(x, y); const int a = (int)(c >> 24); if (!a) continue; u32 &p = panel[(size_t)((743 - tag.h / 2 + y) * W + 75 - tag.w / 2 + x)]; const int v = 176 * a / 255; p = 0xff000000u | (u32)std::max(v, (int)(p >> 16 & 255)) << 16 | (u32)std::max(v, (int)(p >> 8 & 255)) << 8 | (u32)std::max(v * 26 / 25, (int)(p & 255)); }
         /* right */
         { const bool h = s.hot == gg::WRATH; text("WRATH", 1217, 243, 1, h ? 0xffffe2a0 : 0xffe2e0ea, 1); text(gg::text(gg::WRATH, s.val[gg::WRATH]), 1217, 402, 1, s.val[gg::WRATH] > .5f ? 0xffff6a3a : h ? 0xffffffff : 0xffffb45a, 1);
             for (int i = 0; i < 90; ++i) for (int j = 0; j < 5; ++j) panel[(size_t)((414 + j) * W + 1172 + i)] = i <= (int)(s.val[gg::WRATH] * 90) && s.val[gg::WRATH] > .003f ? (j == 0 ? 0xffffa050 : 0xffe05a1c) : 0xff24222a; }
-        text("RANDOMIZE", dice().x + dice().w / 2, dice().y + 26, 1, s.hotButton == 20 ? 0xffffffff : 0xff17161c, 1);
+        text("RANDOMIZE", dice().x + dice().w / 2, dice().y + 26, 1, s.hotButton == 20 ? 0xffffffff : 0xffffe2a0, 1);
         frameButton({mode().x + 3, mode().y + 3, mode().w - 8, 30}, gg::text(gg::MODE, s.val[gg::MODE]), true, s.hotButton == 21);
         auto line = [&](const char *n, int p, R r) { const bool h = s.hot == p; text(n, r.x + 5, r.y + 23, 0, h ? 0xffffe2a0 : 0xffb4b2c4); text(gg::text(p, s.val[p]), r.x + r.w - 6, r.y + 24, 3, h ? 0xffffffff : 0xffffb45a, 2); };
         line("TEMPO", gg::TEMPO, tempo()); line("SPLIT", gg::SPLIT, split());
