@@ -12,4 +12,4 @@
 
 ## Open
 - The knobs (`tools/knobs.py`): a stone ring with its marker, the room's figure upright in the middle.
-- Independent check done, its findings fixed. Draft PR on hold: to be listened to (Windows test build). Then homepage card, manual, release.
+- Independent check done, its findings fixed. Listened to and approved: 1.0 goes out, with homepage card and manual.

@@ -9,7 +9,7 @@ modern drone engine. VST3, AU, LV2 and a standalone app.
 - an echo that turns to FOG, a cave of up to 40 seconds, GHOSTS that rise out of your own chord
 - GROOVE: ten kinds of dungeon noises with a PUMP, in the song's tempo
 - four OMEN LFOs, eight SNAPSHOTS that melt into each other, WRATH, RANDOMIZE, FREEZE
-- eight rooms with their monsters: they move, breathe and light up with the sound
+- eight rooms with their monsters, each with a life of its own: the dragon spits fire, the skeleton fights to the groove, the torches burn
 
 Install: Windows - copy `GARGOYLE.vst3` to `C:\Program Files\Common Files\VST3`. Mac - run the installer (.pkg).
 Linux - copy the .vst3 to `~/.vst3`, the .lv2 to `~/.lv2`.
