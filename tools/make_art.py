@@ -18,7 +18,7 @@ FLAMES={'orc':((25,136,34),(326,136,34)),'orb':((45,181,20),(311,181,20)),'skel'
 def noflame(im,cx,base,w,tall):
     """the flame out of the picture: dark bricks in its place (its own shape and a rim, no more)"""
     h,W=im.shape[:2]; H=w*tall; yy,xx=np.mgrid[0:h,0:W].astype(np.float32); u=(base-yy)/H; prof=np.interp(u,[-.02,0,.12,.28,.45,.62,.8,1.0,1.02],[0,.50,.60,.62,.52,.36,.24,.14,0])*w
-    m=(np.abs(xx-cx)<=prof)&(u>=0); rg=np.random.default_rng(int(cx*7+base)); bh=max(8,int(w*.46)); r=((yy-base+400*bh)//bh).astype(int); bw=bh*1.45; off=(r%2)*bw*.5+(r*37%5); c=((xx-cx+off+4000)//bw).astype(int)
+    m=(np.abs(xx-cx)<=prof)&(u>=0)&(prof>0); rg=np.random.default_rng(int(cx*7+base)); bh=max(8,int(w*.46)); r=((yy-base+400*bh)//bh).astype(int); bw=bh*1.45; off=(r%2)*bw*.5+(r*37%5); c=((xx-cx+off+4000)//bw).astype(int)
     tone=.75+.5*((r*7919+c*104729)%97)/97.; fy=(yy-base+400*bh)%bh; fx=(xx-cx+off+4000)%bw; d=.9*cv2.resize(rg.normal(0,1,(h,W)).astype(np.float32),(W,h)); l=tone*(1+.10*d)
     e=max(1,round(bh*.09)); l=np.where((fy<e)|(fx<e),.18,np.where((fy<2*e)|(fx<2*e),l*1.5,np.where(fy>bh-1-e,l*.6,l)))
     g3=cv2.resize(rg.normal(0,1,(h//3+1,W//3+1)).astype(np.float32),(W,h),interpolation=cv2.INTER_NEAREST); l=l*(1+.20*g3); near=np.exp(-(((xx-cx)/(w*.8))**2+((yy-base+w*.4)/(w*1.1))**2)); col=np.dstack([22+2*near,24+13*near,31+30*near])*l[...,None]
