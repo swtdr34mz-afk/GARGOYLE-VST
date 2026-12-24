@@ -8,6 +8,7 @@
 #include "SwtdHelp.h"
 #include "SwtdWelcome.h"
 #include "TipsText.h"
+#include "../common/SwtdPicture.h"
 
 class GgPanel;
 /* a control: a parameter to drag, or something to press */
@@ -80,5 +81,6 @@ private:
     swtd::ValueEntry values{this, tips};
     swtd::HelpButton help{"gargoyle-vst"};
     std::unique_ptr<welcome::Card> card;
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GgEditor)
 };
