@@ -5,6 +5,7 @@
 #include "SwtdGesture.h"
 #include "SwtdPresets.h"
 #include "WindowSize.h"
+#include "../common/SwtdPicture.h"
 
 using D = dg::Dungeon;
 namespace {
@@ -16,7 +17,7 @@ dg::Tex art(const char *name)
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
         if (want == BinaryData::originalFilenames[i]) {
             int n = 0; const char *d = BinaryData::getNamedResource(BinaryData::namedResourceList[i], n);
-            auto im = juce::ImageFileFormat::loadFrom(d, (size_t)n);
+            auto im = swtd::soft(juce::ImageFileFormat::loadFrom(d, (size_t)n));
             im = juce::SoftwareImageType().convert(im).convertedToFormat(juce::Image::ARGB);
             dg::Tex t; t.w = im.getWidth(); t.h = im.getHeight(); t.p.resize((size_t)(t.w * t.h));
             const juce::Image::BitmapData b(im, juce::Image::BitmapData::readOnly);
