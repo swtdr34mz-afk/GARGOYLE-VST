@@ -16,6 +16,6 @@ Linux - copy the .vst3 to `~/.vst3`, the .lv2 to `~/.lv2`.
 
 Your presets: `Documents/swtdr34mz/GARGOYLE/Presets` (subfolders show as categories).
 
-Free, GPL-3.0. Bugs and your sounds: https://discord.gg/38wPnGZb7 - Ko-fi: https://ko-fi.com/swtdr34mz
+Free, GPL-3.0. Bugs and your sounds: https://discord.gg/QEp8KqBcdG - Ko-fi: https://ko-fi.com/swtdr34mz
 
 The lettering is Jersey 10 (SIL OFL 1.1, `fonts/OFL-Jersey10.txt`).
