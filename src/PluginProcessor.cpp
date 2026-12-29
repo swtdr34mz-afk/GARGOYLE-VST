@@ -107,7 +107,7 @@ void GgProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &
         else if (m.isAftertouch()) eng->pressure((float)m.getAfterTouchValue() / 127.0f);
         else if (m.isController() && m.getControllerNumber() == 74) eng->cc74((float)(m.getControllerValue() - 64) / 64.0f);
         else if (m.isSustainPedalOn()) eng->pedal(true);
-        else if (m.isSustainPedalOff()) eng->pedal(false);
+        else if (m.isSustainPedalOff() || m.isResetAllControllers()) eng->pedal(false);
         else if (m.isAllSoundOff()) eng->reset();
         else if (m.isAllNotesOff()) eng->allOff();
     }
